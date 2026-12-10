@@ -52,6 +52,29 @@ Tune review/stake settings in the SQL editor, e.g.
 
 Run the game tests with `cd supabase/functions && deno test _shared/games/`.
 
+## Survey Showdown (family game night)
+
+A team survey game for a room full of people, no credits and no account needed. Home → **Survey Showdown**
+(or "Family game night" on the sign-in screen).
+
+1. **Host a game** on one phone: pick 3, 4 or 5 rounds, the Lightning round on or off, and "Family friendly"
+   (hides 60 adult questions). Everyone else scans the QR code, opens the invite link or types the 5-letter code.
+   One extra device (a laptop on the TV) can join as **TV screen**: it shows the board and isn't on a team.
+2. **Make teams**: players are split at random into two teams; any number works (odd numbers give one team an extra
+   player). Each team sits together. The host can shuffle again or move someone; late arrivals go to the smaller team.
+3. **Rounds**: one player from each team steps up for the **face-off** and buzzes in. The best answer wins the choice
+   to **play or pass**. The playing team answers in turn (whoever is "Up"); 3 strikes and the other team gets one
+   **steal** to take the whole bank. Later rounds count double, then triple. A tie at the end goes to sudden death.
+4. **Lightning round**: the winning team picks two players. Player 1 answers 5 questions in 20 seconds while player 2
+   looks away; player 2 then gets 25 seconds and must not repeat player 1's answers. 200 points together wins.
+
+Answers are typed and judged automatically (spelling slips, plurals, synonyms and number words are accepted); the
+host can take back a strike. The host's phone runs the game: other phones send their moves to it over Supabase
+Realtime broadcast (no database tables). If it reloads, it resumes the same game, and players who drop out rejoin
+where they were. Code: `src/party/` (rules in `engine.ts`, tests in `engine.test.ts`: `npx tsx src/party/engine.test.ts`),
+screens in `src/components/party/`. The 3,852 questions in `src/party/questions.json` are built from the question
+spreadsheet with `python3 scripts/party_questions.py questions.xlsx src/party/questions.json`.
+
 ## One-time Supabase setup
 
 1. **Create the tables and functions.** Supabase dashboard → SQL Editor → New query → paste the contents of
@@ -125,9 +148,11 @@ opened it with when Android asks. Works on Android 8.0 or newer, any CPU type (t
 
 ### One-time Supabase setting for the app
 
-Authentication → URL Configuration → Redirect URLs → add `com.betcha.app://**`.
-Without it, Google sign-in and email links finish on the website instead of returning to the app
+Authentication → URL Configuration → Redirect URLs → add `com.betcha.app://**` (already done on the built-in
+project). Without it, Google sign-in and email links finish on the website instead of returning to the app
 (email + password sign-in works either way).
+
+Survey Showdown invite links (`/?party=CODE`) open the app the same way as match invites.
 
 ### Build the APK yourself
 

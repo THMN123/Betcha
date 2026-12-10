@@ -6,6 +6,7 @@ import type { GameId } from '../../types';
 import GameCover, { GAME_ACCENT } from '../ui/GameCover';
 import MatchTile from '../lobbies/MatchTile';
 import { cr } from '../../utils/credits';
+import PartyCard from '../party/PartyCard';
 
 const SectionHeader: React.FC<{ title: string; action?: { label: string; onClick: () => void } }> = ({ title, action }) => (
   <div className="flex items-end justify-between mb-3">
@@ -77,6 +78,9 @@ const HomeView: React.FC = () => {
           </div>
         </div>
       </section>
+
+      {/* Party game for groups in the same room */}
+      <PartyCard />
 
       {/* Games shelf: selecting one puts it in the spotlight */}
       <section>

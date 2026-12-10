@@ -14,16 +14,20 @@ import {
   User,
   Zap,
   AlertCircle,
+  PartyPopper,
 } from 'lucide-react';
 import MorphingHeading from '../common/MorphingHeading';
 import { useAuth } from '../../hooks/useAuth';
 import { signInAsGuest, signInWithProvider } from '../../lib/supabase';
 import { isNativeApp } from '../../native/platform';
 import { useBackHandler } from '../../native/backButton';
+import { useParty } from '../../party/PartyContext';
+import { GAME_NAME as PARTY_GAME_NAME } from '../../party/name';
 import { useApp } from '../../context/AppContext';
 
 export const AuthLanding: React.FC = () => {
   const { showToast, pendingInviteCode } = useApp();
+  const { openHub } = useParty();
   const { signInWithEmail, signUpWithEmail, requestPasswordReset, isSupabaseConfigured } = useAuth();
   const [step, setStep] = useState<'welcome' | 'auth'>(() => (pendingInviteCode ? 'auth' : 'welcome'));
   // Android back from the sign-in form returns to the welcome screen.
@@ -275,6 +279,15 @@ export const AuthLanding: React.FC = () => {
                   <ArrowRight className="w-5 h-5 group-hover:translate-x-1.5 transition-transform stroke-[3]" />
                 </button>
               </motion.div>
+
+              <button
+                type="button"
+                onClick={() => openHub('menu')}
+                className="inline-flex items-center gap-2.5 px-5 py-3 rounded-2xl bg-zinc-900/80 border border-amber-400/30 text-sm font-bold text-amber-200 hover:bg-zinc-800/80"
+              >
+                <PartyPopper className="w-4 h-4" />
+                Family game night: play {PARTY_GAME_NAME}, no account needed
+              </button>
 
               <div className="flex flex-wrap items-center justify-center gap-2 pt-4 font-mono text-[11px] text-zinc-400">
                 <span className="px-3 py-1 rounded-full bg-zinc-900/80 border border-zinc-800 flex items-center gap-1.5">

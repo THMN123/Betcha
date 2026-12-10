@@ -1,0 +1,304 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import {
+  HOST_ACTIONS,
+  LIGHTNING_GRACE_MS,
+  LIGHTNING_SECONDS,
+  createParty,
+  publicView,
+  reduce,
+  type Action,
+  type PartyState,
+  type PublicState,
+  type Settings,
+  type Survey,
+} from './engine.ts';
+import { loadBank } from './bank.ts';
+import { PartyLink, type LinkStatus } from './net.ts';
+
+export interface Me {
+  id: string;
+  name: string;
+  avatar?: string;
+}
+
+export interface RoomOptions {
+  code: string;
+  me: Me;
+  isHost: boolean;
+  /** Settings for a new game (host only). */
+  settings?: Settings;
+  /** A shared TV/laptop screen that shows the board without playing. */
+  screen?: boolean;
+}
+
+export type RoomStatus = 'connecting' | 'live' | 'offline' | 'noHost' | 'closed';
+
+const HOST_SAVE_KEY = 'betcha_party_host_state';
+const HEARTBEAT_MS = 4000;
+const HELLO_MS = 8000;
+const HOST_SILENT_MS = 13000;
+
+/** The host's game, saved so an app restart (or Android closing the app) doesn't lose it. */
+export function loadSavedHostGame(code: string): PartyState | null {
+  try {
+    const saved = JSON.parse(localStorage.getItem(HOST_SAVE_KEY) || 'null') as PartyState | null;
+    if (saved && saved.code === code && Date.now() - saved.createdAt < 24 * 3600_000) return saved;
+  } catch {
+    /* nothing saved */
+  }
+  return null;
+}
+
+function saveHostGame(s: PartyState | null) {
+  try {
+    if (s) localStorage.setItem(HOST_SAVE_KEY, JSON.stringify(s));
+    else localStorage.removeItem(HOST_SAVE_KEY);
+  } catch {
+    /* storage full or unavailable */
+  }
+}
+
+/**
+ * Connects this phone to a game room. The host's phone runs the game (see engine.ts) and
+ * broadcasts what everyone may see; other phones send their actions to the host.
+ */
+export function usePartyRoom({ code, me, isHost, settings, screen }: RoomOptions) {
+  const [view, setView] = useState<PublicState | null>(null);
+  const [link, setLink] = useState<LinkStatus>('connecting');
+  const [hostSilent, setHostSilent] = useState(false);
+  const [closed, setClosed] = useState(false);
+  /** Milliseconds this phone's clock is ahead of the host's (plus network delay). */
+  const [clockOffset, setClockOffset] = useState(0);
+
+  const linkRef = useRef<PartyLink | null>(null);
+  const stateRef = useRef<PartyState | null>(null); // host only: the full game
+  const bankRef = useRef<Survey[] | null>(null);
+  const lastStateAt = useRef(0);
+  const offsets = useRef<number[]>([]);
+  const lastSent = useRef(0);
+  const sendTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const meRef = useRef(me);
+  meRef.current = me;
+
+  // ---------------------------------------------------------------- host side
+  const broadcastNow = useCallback(() => {
+    const s = stateRef.current;
+    if (!s) return;
+    if (sendTimer.current) {
+      clearTimeout(sendTimer.current);
+      sendTimer.current = null;
+    }
+    lastSent.current = Date.now();
+    linkRef.current?.send('state', publicView(s, Date.now()));
+  }, []);
+
+  const broadcastSoon = useCallback(() => {
+    if (sendTimer.current) return;
+    const wait = Math.max(0, 120 - (Date.now() - lastSent.current));
+    if (wait === 0) broadcastNow();
+    else sendTimer.current = setTimeout(broadcastNow, wait);
+  }, [broadcastNow]);
+
+  const commit = useCallback(
+    (next: PartyState) => {
+      const changed = next !== stateRef.current;
+      stateRef.current = next;
+      if (!changed) return;
+      setView(publicView(next, Date.now()));
+      saveHostGame(next);
+      broadcastSoon();
+    },
+    [broadcastSoon]
+  );
+
+  const hostApply = useCallback(
+    (action: Action, from: string) => {
+      const s = stateRef.current;
+      const bank = bankRef.current;
+      if (!s || !bank) return;
+      const fromHost = from === s.hostId;
+      if (HOST_ACTIONS.has(action.t) && !fromHost) {
+        // Player 2 may call themselves in for the lightning round.
+        if (!(action.t === 'lnext' && s.lightning?.players[1] === from)) return;
+      }
+      // Players act as themselves only.
+      let a = action;
+      if ('by' in a) a = { ...a, by: from } as Action;
+      if (a.t === 'hello' || a.t === 'leave') a = { ...a, id: from } as Action;
+      commit(reduce(s, a, { now: Date.now(), bank }));
+    },
+    [commit]
+  );
+
+  // ---------------------------------------------------------------- everyone
+  const onMessage = useCallback(
+    (event: string, payload: any) => {
+      if (isHost) {
+        if (event === 'act' && payload?.from && payload?.a) hostApply(payload.a as Action, String(payload.from));
+        else if (event === 'sync') broadcastSoon();
+        return;
+      }
+      if (event === 'state' && payload) {
+        const next = payload as PublicState;
+        lastStateAt.current = Date.now();
+        setHostSilent(false);
+        const sample = Date.now() - next.now;
+        offsets.current = [...offsets.current.slice(-9), sample];
+        setClockOffset(Math.min(...offsets.current));
+        setView((cur) => (!cur || cur.createdAt !== next.createdAt || next.v >= cur.v ? next : cur));
+        setClosed(false);
+      } else if (event === 'closed') {
+        setClosed(true);
+      }
+    },
+    [isHost, hostApply, broadcastSoon]
+  );
+
+  const sendHello = useCallback(() => {
+    const m = meRef.current;
+    const hello: Action = { t: 'hello', id: m.id, name: m.name, avatar: m.avatar, screen };
+    if (isHost) hostApply(hello, m.id);
+    else linkRef.current?.send('act', { from: m.id, a: hello });
+  }, [isHost, hostApply, screen]);
+
+  // Connect (and, for the host, load or create the game).
+  useEffect(() => {
+    let cancelled = false;
+    lastStateAt.current = Date.now();
+    const l = new PartyLink(
+      code,
+      (e, p) => onMessage(e, p),
+      (st) => {
+        setLink(st);
+        if (st === 'live') {
+          if (isHost) broadcastNow();
+          else {
+            linkRef.current?.send('sync', {});
+            sendHello();
+          }
+        }
+      }
+    );
+    linkRef.current = l;
+
+    if (isHost) {
+      loadBank().then((bank) => {
+        if (cancelled) return;
+        bankRef.current = bank;
+        const m = meRef.current;
+        const saved = loadSavedHostGame(code);
+        const game = saved && saved.hostId === m.id ? saved : createParty(code, m, settings ?? saved?.settings ?? { rounds: 4, lightning: true, familyFriendly: true }, Date.now());
+        stateRef.current = null;
+        commit(game);
+        hostApply({ t: 'hello', id: m.id, name: m.name, avatar: m.avatar }, m.id);
+      });
+    }
+    return () => {
+      cancelled = true;
+      if (sendTimer.current) clearTimeout(sendTimer.current);
+      sendTimer.current = null;
+      l.close();
+      linkRef.current = null;
+    };
+    // Connect once per room; callbacks read the latest values through refs.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [code, isHost]);
+
+  // Heartbeats: the host re-sends the state (late joiners, dropped messages) and runs the
+  // lightning-round clock; players say hello and notice when the host goes quiet.
+  useEffect(() => {
+    const beat = setInterval(() => {
+      if (isHost) {
+        broadcastNow();
+        const s = stateRef.current;
+        const l = s?.lightning;
+        if (l && (l.stage === 'p1' || l.stage === 'p2') && l.startedAt !== null) {
+          const secs = LIGHTNING_SECONDS[l.stage === 'p2' ? 1 : 0];
+          if (Date.now() > l.startedAt + secs * 1000 + LIGHTNING_GRACE_MS) hostApply({ t: 'ltimeout' }, s!.hostId);
+        }
+      } else if (Date.now() - lastStateAt.current > HOST_SILENT_MS) {
+        setHostSilent(true);
+        linkRef.current?.send('sync', {});
+      }
+    }, HEARTBEAT_MS);
+    const hello = setInterval(sendHello, HELLO_MS);
+    return () => {
+      clearInterval(beat);
+      clearInterval(hello);
+    };
+  }, [isHost, broadcastNow, hostApply, sendHello]);
+
+  // Back from the background: the socket may have died while the phone slept.
+  useEffect(() => {
+    const onVisible = () => {
+      if (document.visibilityState !== 'visible') return;
+      const l = linkRef.current;
+      if (!l) return;
+      if (l.status !== 'live') l.reconnect();
+      else if (isHost) broadcastNow();
+      else {
+        l.send('sync', {});
+        sendHello();
+      }
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    window.addEventListener('online', onVisible);
+    return () => {
+      document.removeEventListener('visibilitychange', onVisible);
+      window.removeEventListener('online', onVisible);
+    };
+  }, [isHost, broadcastNow, sendHello]);
+
+  // The host reveals the lightning-round answers one by one.
+  const lStage = view?.lightning?.stage;
+  const lShown = view?.lightning?.shown ?? 0;
+  const lCount = view?.lightning?.questions.length ?? 0;
+  useEffect(() => {
+    if (!isHost || (lStage !== 'r1' && lStage !== 'r2')) return;
+    if (lStage === 'r1' && lShown >= lCount) return; // waits for player 2
+    const t = setTimeout(() => {
+      const s = stateRef.current;
+      if (s) hostApply({ t: 'lreveal' }, s.hostId);
+    }, lShown === 0 ? 1200 : lShown >= lCount ? 2200 : 1600);
+    return () => clearTimeout(t);
+  }, [isHost, lStage, lShown, lCount, hostApply]);
+
+  const act = useCallback(
+    (action: Action) => {
+      const m = meRef.current;
+      if (isHost) hostApply(action, m.id);
+      else linkRef.current?.send('act', { from: m.id, a: action });
+    },
+    [isHost, hostApply]
+  );
+
+  /** Host ends the game for everyone. */
+  const endForEveryone = useCallback(() => {
+    if (!isHost) return;
+    linkRef.current?.send('closed', {});
+    saveHostGame(null);
+    stateRef.current = null;
+  }, [isHost]);
+
+  // noHost: the host's phone has gone quiet (or, with no view yet, there's no game with this code).
+  const status: RoomStatus = closed
+    ? 'closed'
+    : link !== 'live'
+      ? link
+      : isHost
+        ? view
+          ? 'live'
+          : 'connecting'
+        : hostSilent
+          ? 'noHost'
+          : view
+            ? 'live'
+            : 'connecting';
+
+  return { view, status, act, isHost, clockOffset, endForEveryone, hostSilent, linkStatus: link };
+}
+
+/** Clears the host's saved game (after leaving it for good). */
+export function forgetHostGame() {
+  saveHostGame(null);
+}

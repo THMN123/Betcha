@@ -14,6 +14,8 @@ import SetNewPasswordModal from './components/auth/SetNewPasswordModal';
 import CreateMatchSheet from './components/lobbies/CreateMatchSheet';
 import LobbyDetailModal from './components/lobbies/LobbyDetailModal';
 import { useRootBackHandler } from './native/backButton';
+import { PartyProvider } from './party/PartyContext';
+import PartyLayer from './components/party/PartyLayer';
 import { hideSplash, leaveApp } from './native/bridge';
 
 /** The open lobby card, available from every screen (Home, Matches, notifications). */
@@ -52,6 +54,7 @@ const AppContent: React.FC = () => {
         <Suspense fallback={<div className="min-h-[100dvh] bg-zinc-950" />}>
           <AuthLanding />
         </Suspense>
+        <PartyLayer />
       </>
     );
   }
@@ -77,6 +80,7 @@ const AppContent: React.FC = () => {
       <SetNewPasswordModal />
       <LobbySheetHost />
       <CreateMatchSheet />
+      <PartyLayer />
     </div>
   );
 };
@@ -84,7 +88,9 @@ const AppContent: React.FC = () => {
 export default function App() {
   return (
     <AppProvider>
-      <AppContent />
+      <PartyProvider>
+        <AppContent />
+      </PartyProvider>
     </AppProvider>
   );
 }

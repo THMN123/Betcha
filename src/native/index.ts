@@ -1,5 +1,4 @@
 import { App } from '@capacitor/app';
-import { Browser } from '@capacitor/browser';
 import { supabase } from '../lib/supabaseClient';
 import { NATIVE_AUTH_CALLBACK, PUBLIC_WEB_URL, isNativeApp } from './platform';
 import { handleBack } from './backButton';
@@ -26,9 +25,13 @@ function splitUrl(raw: string): { base: string; query: URLSearchParams; hash: UR
   };
 }
 
-/** Finishes Google sign-in / an email link: Supabase sent the browser back to the app with a code. */
+/**
+ * Finishes Google sign-in / an email link: Supabase sent the browser back to the app with a code.
+ * The sign-in tab is already gone: the app's activity is singleTask, so Android removes the tab
+ * that sat above it as soon as the link arrives. (Calling Browser.close() here races that teardown
+ * and can reopen the sign-in page.)
+ */
 async function completeAuth(query: URLSearchParams, hash: URLSearchParams) {
-  Browser.close().catch(() => {});
   if (!supabase) return;
   const error = query.get('error_description') || hash.get('error_description');
   if (error) {
@@ -58,16 +61,49 @@ async function completeAuth(query: URLSearchParams, hash: URLSearchParams) {
   }
 }
 
+/**
+ * Sign-in links already used. Kept across restarts: Android replays the link that launched the app
+ * whenever the screen is rebuilt, and a sign-in code only works once.
+ */
+const USED_AUTH_LINKS_KEY = 'betcha_used_auth_links';
+function authLinkUsed(raw: string): boolean {
+  let list: string[] = [];
+  try {
+    list = JSON.parse(localStorage.getItem(USED_AUTH_LINKS_KEY) || '[]');
+  } catch {
+    /* corrupt or unavailable */
+  }
+  if (list.includes(raw)) return true;
+  try {
+    localStorage.setItem(USED_AUTH_LINKS_KEY, JSON.stringify([...list, raw].slice(-10)));
+  } catch {
+    /* storage unavailable */
+  }
+  return false;
+}
+
 const handled = new Set<string>();
 
-/** A link opened the app: an auth callback, or an invite (https://<site>/?room=CODE or com.betcha.app://join?room=CODE). */
+/** A link opened the app: an auth callback, a match invite (?room=CODE) or a party game invite (?party=CODE). */
 async function handleOpenUrl(raw: string) {
   if (!raw || handled.has(raw)) return;
   handled.add(raw);
   const { base, query, hash } = splitUrl(raw);
 
   if (base.startsWith(NATIVE_AUTH_CALLBACK)) {
+    if (authLinkUsed(raw)) return;
     await completeAuth(query, hash);
+    return;
+  }
+  // Party game invite: https://<site>/?party=CODE
+  const party = query.get('party');
+  if (party) {
+    try {
+      localStorage.setItem('betcha_pending_party', JSON.stringify(party));
+    } catch {
+      /* storage unavailable */
+    }
+    window.dispatchEvent(new CustomEvent<string>('betcha:party', { detail: party }));
     return;
   }
   const room = query.get('room');

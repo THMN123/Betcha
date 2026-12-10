@@ -171,6 +171,71 @@ class SoundManager {
       osc.stop(now + 0.3);
     } catch {}
   }
+
+  /** Plays a list of tones: [frequency Hz, start s, length s, wave, volume]. */
+  private tones(list: [number, number, number, OscillatorType, number][]) {
+    if (!this.soundEnabled) return;
+    try {
+      this.initCtx();
+      const ctx = this.ctx;
+      if (!ctx) return;
+      const now = ctx.currentTime;
+      for (const [freq, start, len, type, vol] of list) {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = type;
+        osc.frequency.setValueAtTime(freq, now + start);
+        gain.gain.setValueAtTime(0.0001, now + start);
+        gain.gain.exponentialRampToValueAtTime(vol, now + start + 0.015);
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + start + len);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(now + start);
+        osc.stop(now + start + len + 0.02);
+      }
+    } catch {
+      // Audio unavailable
+    }
+  }
+
+  /** Survey game: an answer flips over. */
+  public playReveal() {
+    this.tones([
+      [880, 0, 0.18, 'triangle', 0.22],
+      [1318.5, 0.09, 0.35, 'triangle', 0.2],
+    ]);
+  }
+
+  /** Survey game: a wrong answer. */
+  public playStrike() {
+    this.tones([
+      [110, 0, 0.55, 'sawtooth', 0.16],
+      [116, 0, 0.55, 'square', 0.08],
+    ]);
+  }
+
+  /** Survey game: someone buzzed in. */
+  public playBuzzIn() {
+    this.tones([
+      [660, 0, 0.09, 'square', 0.12],
+      [990, 0.08, 0.16, 'square', 0.12],
+    ]);
+  }
+
+  /** Survey game: countdown tick in the lightning round. */
+  public playTick() {
+    this.tones([[1500, 0, 0.05, 'sine', 0.1]]);
+  }
+
+  /** Survey game: teams are made / a round is won. */
+  public playFanfare() {
+    this.tones([
+      [523.25, 0, 0.18, 'triangle', 0.18],
+      [659.25, 0.12, 0.18, 'triangle', 0.18],
+      [783.99, 0.24, 0.18, 'triangle', 0.18],
+      [1046.5, 0.36, 0.5, 'triangle', 0.2],
+    ]);
+  }
 }
 
 export const soundFx = new SoundManager();

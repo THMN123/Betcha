@@ -12,6 +12,8 @@ export default defineConfig(() => {
       },
     },
     build: {
+      // The party game's question bank (~630 kB, loaded only by the host's phone) is the one large file.
+      chunkSizeWarningLimit: 700,
       rollupOptions: {
         output: {
           // Big libraries in their own files so they stay cached across app updates.
