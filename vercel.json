@@ -1,4 +1,14 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
-  "rewrites": [{ "source": "/(login|signup|download)", "destination": "/index.html" }]
+  "rewrites": [{ "source": "/(login|signup|download)", "destination": "/index.html" }],
+  "headers": [
+    {
+      "source": "/downloads/(.+\\.apk)",
+      "headers": [
+        { "key": "Content-Type", "value": "application/vnd.android.package-archive" },
+        { "key": "Content-Disposition", "value": "attachment" }
+      ]
+    },
+    { "source": "/downloads/builds.json", "headers": [{ "key": "Cache-Control", "value": "no-cache" }] }
+  ]
 }

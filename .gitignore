@@ -10,3 +10,5 @@ coverage/
 # Locally built Android APKs
 release/
 *.apk
+# ...except the builds offered on the website's download page (scripts/add-build.mjs)
+!public/downloads/*.apk

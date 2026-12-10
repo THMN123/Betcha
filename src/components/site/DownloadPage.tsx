@@ -154,7 +154,7 @@ const DownloadPage: React.FC<{ signedIn?: boolean }> = ({ signedIn = false }) =>
                 <div className="space-y-4">
                   <div className="flex gap-3 text-sm text-zinc-300">
                     <AlertTriangle className="w-5 h-5 shrink-0 text-amber-300" />
-                    <span>We couldn’t load the list of versions just now. You can get them straight from GitHub instead.</span>
+                    <span>We couldn’t load the list of versions just now. Check your connection and try again.</span>
                   </div>
                   <div className="flex flex-wrap gap-2">
                     <a
@@ -194,6 +194,7 @@ const DownloadPage: React.FC<{ signedIn?: boolean }> = ({ signedIn = false }) =>
                   </div>
                   <a
                     href={latest.url}
+                    download={latest.url.startsWith('/') ? latest.fileName : undefined}
                     className="mt-5 h-14 w-full rounded-2xl bg-emerald-400 hover:bg-emerald-300 text-zinc-950 text-lg font-extrabold flex items-center justify-center gap-2.5 shadow-[0_10px_40px_-12px_rgba(52,211,153,0.8)]"
                   >
                     <Download className="w-5 h-5" /> Download APK
@@ -343,6 +344,7 @@ const DownloadPage: React.FC<{ signedIn?: boolean }> = ({ signedIn = false }) =>
                 </div>
                 <a
                   href={b.url}
+                  download={b.url.startsWith('/') ? b.fileName : undefined}
                   className={`h-11 px-5 rounded-full font-bold text-sm inline-flex items-center justify-center gap-2 shrink-0 ${
                     b === latest ? 'bg-emerald-400 hover:bg-emerald-300 text-zinc-950' : 'border border-white/15 hover:bg-white/[0.05] text-white'
                   }`}
@@ -353,12 +355,12 @@ const DownloadPage: React.FC<{ signedIn?: boolean }> = ({ signedIn = false }) =>
             ))}
           </div>
           <p className="mt-4 text-xs text-zinc-500 leading-relaxed">
-            Builds are published on{' '}
+            Every version is signed with the same Betcha key, which is why new versions install over old ones. Signing certificate
+            SHA-256: <span className="font-mono break-all">{SIGNING_CERT_SHA256}</span>. Builds are also published on{' '}
             <a href={RELEASES_PAGE} target="_blank" rel="noreferrer" className="underline underline-offset-2 hover:text-zinc-300">
               GitHub
             </a>
-            . Every version is signed with the same Betcha key, which is why new versions install over old ones. Signing certificate
-            SHA-256: <span className="font-mono break-all">{SIGNING_CERT_SHA256}</span>
+            .
           </p>
         </section>
       </main>

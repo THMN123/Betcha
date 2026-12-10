@@ -1,0 +1,28 @@
+{
+  "builds": [
+    {
+      "version": "1.2.0",
+      "date": "2026-12-10T23:11:00Z",
+      "file": "Betcha-1.2.0.apk",
+      "size": 2322425,
+      "sha256": "b3832b6b9a18ca9c2f35e82bbc448292281a0a3f916782d3f5c7edeffd040101",
+      "notes": "- Share the app with friends from your Profile.\n- Includes Survey Showdown, the family game for game night, and Google sign-in that returns to the app."
+    },
+    {
+      "version": "1.1.0",
+      "date": "2026-12-10T22:30:13Z",
+      "file": "Betcha-1.1.0.apk",
+      "size": 2303923,
+      "sha256": "552452341dcdf34ae2880ed25d42934b7c995b5617dbe642eb43ed241487802f",
+      "notes": "- Survey Showdown: a team survey game for family game night. One phone hosts, everyone joins with a code or QR, teams are picked at random, then face-offs, steals and a Lightning round. No account needed.\n- Google sign-in now brings you straight back to the app."
+    },
+    {
+      "version": "1.0.0",
+      "date": "2026-12-10T21:37:42Z",
+      "file": "Betcha-1.0.0.apk",
+      "size": 2043127,
+      "sha256": "748ea139d90ce549d909f47abc65b9bc49a1483e3a49728f1afd868a847eded4",
+      "notes": "- The first Android app: arcade challenges with friends, Google sign-in, invite links that open the app, vibration and a native launch screen."
+    }
+  ]
+}

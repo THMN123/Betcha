@@ -157,19 +157,22 @@ no native libraries).
 
 ### Publishing an app build
 
-The download page lists every **GitHub Release** of this repository that has an `.apk` attached, newest first, straight
-from the GitHub API: publish a release and it's on the website within minutes, no redeploy. Builds whose file name contains
-`debugkey` are never listed.
+The download page (`/download`) lists every build in `public/downloads/builds.json`, newest first, with the APKs
+next to it, so a build is published by deploying the website. It also lists GitHub Releases of this repository that have
+a release-signed `.apk` attached (CI publishes there, see below).
 
 1. Bump `"version"` in `package.json` (e.g. `1.2.1`). The Android version code comes from it (1.2.1 → 10201), so every
    new version installs over the previous one.
-2. Build it signed with the release key: `npm run android:apk`, then rename
-   `android/app/build/outputs/apk/release/app-release.apk` to `Betcha-1.2.1.apk`.
-3. Create a release tagged `v1.2.1` on GitHub (Releases → Draft a new release), write what's new in the description
-   (it's shown on the download page) and attach the APK.
+2. Build it signed with the release key: `npm run android:apk`.
+3. Add it to the download page, with a few bullet points on what's new:
 
-Or let CI do steps 2 and 3: with the signing secrets below set, pushing the tag `v1.2.1` builds the APK and attaches it
-to the release.
+   ```bash
+   node scripts/add-build.mjs android/app/build/outputs/apk/release/app-release.apk 1.2.1 "- What changed\n- Another change"
+   ```
+
+4. Commit `public/downloads/` and deploy the website (push to `main`).
+
+The APKs are kept out of the app itself (`ignoreAssetsPattern` in `android/app/build.gradle`).
 
 ### One-time Supabase setting for the app
 

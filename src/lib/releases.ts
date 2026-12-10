@@ -1,7 +1,8 @@
 /**
- * App builds for the download page. Every Android build is published as a GitHub Release of this (public)
- * repository with its APK attached, so the list here is read live from the GitHub API: publish a release and it
- * shows up on the website, no redeploy needed.
+ * App builds for the download page, from two places:
+ * - the website itself: public/downloads/builds.json and the APKs next to it (added with scripts/add-build.mjs);
+ * - GitHub Releases of this (public) repository that have an APK attached (CI publishes there on v* tags).
+ * Both are read live, so a new build shows up as soon as it's deployed or released.
  */
 export const RELEASES_REPO: string = import.meta.env.VITE_RELEASES_REPO || 'thmn123/betcha';
 export const RELEASES_PAGE = `https://github.com/${RELEASES_REPO}/releases`;
@@ -63,7 +64,51 @@ function toBuild(r: GhRelease): AppBuild | null {
   };
 }
 
-/** Newest first. Cached for a few minutes (GitHub allows 60 unauthenticated requests an hour per address). */
+interface SiteBuild {
+  version: string;
+  date: string;
+  file: string;
+  size: number;
+  sha256?: string;
+  notes?: string;
+}
+
+async function siteBuilds(): Promise<AppBuild[]> {
+  const res = await fetch('/downloads/builds.json', { cache: 'no-cache' });
+  if (!res.ok) throw new Error(`builds.json: ${res.status}`);
+  const { builds = [] } = (await res.json()) as { builds?: SiteBuild[] };
+  return builds.map((b) => ({
+    version: b.version,
+    title: `Betcha ${b.version}`,
+    publishedAt: b.date,
+    notes: (b.notes || '').trim(),
+    fileName: b.file,
+    url: `/downloads/${encodeURIComponent(b.file)}`,
+    size: b.size,
+    sha256: b.sha256 || null,
+    prerelease: false,
+    pageUrl: '',
+  }));
+}
+
+async function githubBuilds(): Promise<AppBuild[]> {
+  const res = await fetch(`https://api.github.com/repos/${RELEASES_REPO}/releases?per_page=50`, {
+    headers: { Accept: 'application/vnd.github+json' },
+  });
+  if (!res.ok) throw new Error(`GitHub answered ${res.status}`);
+  return ((await res.json()) as GhRelease[]).map(toBuild).filter((b): b is AppBuild => b !== null);
+}
+
+/** 1.10.0 sorts after 1.9.0. */
+function versionKey(v: string): number {
+  const [a = 0, b = 0, c = 0] = v.split(/[.-]/).map((p) => Number(p) || 0);
+  return a * 1e6 + b * 1e3 + c;
+}
+
+/**
+ * Every build, newest version first. The website's own copy wins when a version is in both places. Fails only if
+ * neither place answers. Cached for a few minutes (GitHub allows 60 unauthenticated requests an hour per address).
+ */
 export async function loadBuilds(): Promise<AppBuild[]> {
   try {
     const cached = JSON.parse(sessionStorage.getItem(CACHE_KEY) || 'null');
@@ -71,14 +116,14 @@ export async function loadBuilds(): Promise<AppBuild[]> {
   } catch {
     // ignore a broken cache
   }
-  const res = await fetch(`https://api.github.com/repos/${RELEASES_REPO}/releases?per_page=50`, {
-    headers: { Accept: 'application/vnd.github+json' },
-  });
-  if (!res.ok) throw new Error(`GitHub answered ${res.status}`);
-  const builds = ((await res.json()) as GhRelease[])
-    .map(toBuild)
-    .filter((b): b is AppBuild => b !== null)
-    .sort((a, b) => b.publishedAt.localeCompare(a.publishedAt));
+  const [site, github] = await Promise.allSettled([siteBuilds(), githubBuilds()]);
+  if (site.status === 'rejected' && github.status === 'rejected') throw site.reason;
+  const byVersion = new Map<string, AppBuild>();
+  for (const b of github.status === 'fulfilled' ? github.value : []) byVersion.set(b.version, b);
+  for (const b of site.status === 'fulfilled' ? site.value : []) byVersion.set(b.version, b);
+  const builds = [...byVersion.values()].sort(
+    (a, b) => versionKey(b.version) - versionKey(a.version) || b.publishedAt.localeCompare(a.publishedAt)
+  );
   try {
     sessionStorage.setItem(CACHE_KEY, JSON.stringify({ at: Date.now(), builds }));
   } catch {
