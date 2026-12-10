@@ -1,6 +1,7 @@
 import React, { useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { X } from 'lucide-react';
+import { useBackHandler } from '../../native/backButton';
 
 interface SheetProps {
   open: boolean;
@@ -28,6 +29,7 @@ const Sheet: React.FC<SheetProps> = ({ open, onClose, title, eyebrow, banner, fo
   const panel = useRef<HTMLDivElement>(null);
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
+  useBackHandler(open, () => onCloseRef.current());
 
   useEffect(() => {
     if (!open) return;

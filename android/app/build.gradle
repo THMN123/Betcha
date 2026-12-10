@@ -1,0 +1,95 @@
+apply plugin: 'com.android.application'
+
+// ---------------------------------------------------------------------------------------------
+// Release signing. Keep the SAME key for every release, or phones can't install updates over the
+// old version. Provide it either in android/keystore.properties (never commit it):
+//     storeFile=/absolute/path/to/betcha-release.jks
+//     storePassword=...
+//     keyAlias=betcha
+//     keyPassword=...
+// or with environment variables (CI): BETCHA_KEYSTORE_FILE, BETCHA_KEYSTORE_PASSWORD,
+// BETCHA_KEY_ALIAS, BETCHA_KEY_PASSWORD. Without either, release builds are signed with the debug
+// key: they still install on any phone, but can't update an APK signed with the release key.
+// ---------------------------------------------------------------------------------------------
+def signingProps = new Properties()
+def signingPropsFile = rootProject.file('keystore.properties')
+if (signingPropsFile.exists()) {
+    signingPropsFile.withInputStream { signingProps.load(it) }
+}
+def signingValue = { String key, String envName -> signingProps.getProperty(key) ?: System.getenv(envName) }
+def releaseStoreFile = signingValue('storeFile', 'BETCHA_KEYSTORE_FILE')
+def hasReleaseKey = releaseStoreFile && rootProject.file(releaseStoreFile).exists()
+
+// Version: CI passes BETCHA_VERSION_CODE (must go up with every release) and BETCHA_VERSION_NAME.
+def betchaVersionCode = (System.getenv('BETCHA_VERSION_CODE') ?: '1') as int
+def betchaVersionName = System.getenv('BETCHA_VERSION_NAME') ?: '1.0.0'
+
+def androidxAppCompatVersion = rootProject.ext.androidxAppCompatVersion
+def androidxCoordinatorLayoutVersion = rootProject.ext.androidxCoordinatorLayoutVersion
+def coreSplashScreenVersion = rootProject.ext.coreSplashScreenVersion
+def junitVersion = rootProject.ext.junitVersion
+def androidxJunitVersion = rootProject.ext.androidxJunitVersion
+def androidxEspressoCoreVersion = rootProject.ext.androidxEspressoCoreVersion
+
+android {
+    namespace = "com.betcha.app"
+    compileSdk = rootProject.ext.compileSdkVersion
+    defaultConfig {
+        applicationId "com.betcha.app"
+        minSdkVersion rootProject.ext.minSdkVersion
+        targetSdkVersion rootProject.ext.targetSdkVersion
+        versionCode betchaVersionCode
+        versionName betchaVersionName
+        testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
+        aaptOptions {
+             // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
+             // Default: https://android.googlesource.com/platform/frameworks/base/+/282e181b58cf72b6ca770dc7ca5f91f135444502/tools/aapt/AaptAssets.cpp#61
+            ignoreAssetsPattern = '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
+        }
+    }
+    signingConfigs {
+        release {
+            if (hasReleaseKey) {
+                storeFile rootProject.file(releaseStoreFile)
+                storePassword signingValue('storePassword', 'BETCHA_KEYSTORE_PASSWORD')
+                keyAlias signingValue('keyAlias', 'BETCHA_KEY_ALIAS')
+                keyPassword signingValue('keyPassword', 'BETCHA_KEY_PASSWORD')
+            }
+        }
+    }
+    buildTypes {
+        release {
+            // Smaller, faster APK: R8 removes unused code and resources.
+            minifyEnabled true
+            shrinkResources true
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+            signingConfig hasReleaseKey ? signingConfigs.release : signingConfigs.debug
+        }
+    }
+}
+
+if (!hasReleaseKey) {
+    logger.lifecycle('Betcha: no release key configured (android/keystore.properties or BETCHA_KEYSTORE_*): release APK is signed with the debug key.')
+}
+
+dependencies {
+    implementation fileTree(include: ['*.jar'], dir: 'libs')
+    implementation "androidx.appcompat:appcompat:$androidxAppCompatVersion"
+    implementation "androidx.coordinatorlayout:coordinatorlayout:$androidxCoordinatorLayoutVersion"
+    implementation "androidx.core:core-splashscreen:$coreSplashScreenVersion"
+    implementation project(':capacitor-android')
+    testImplementation "junit:junit:$junitVersion"
+    androidTestImplementation "androidx.test.ext:junit:$androidxJunitVersion"
+    androidTestImplementation "androidx.test.espresso:espresso-core:$androidxEspressoCoreVersion"
+}
+
+apply from: 'capacitor.build.gradle'
+
+try {
+    def servicesJSON = file('google-services.json')
+    if (servicesJSON.text) {
+        apply plugin: 'com.google.gms.google-services'
+    }
+} catch(Exception e) {
+    logger.info("google-services.json not found, google-services plugin not applied. Push Notifications won't work")
+}

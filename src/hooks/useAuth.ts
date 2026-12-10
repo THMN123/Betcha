@@ -1,4 +1,5 @@
 import { isSupabaseConfigured, supabase } from '../lib/supabaseClient';
+import { authRedirectUrl } from '../native/platform';
 
 /**
  * Email/password auth helpers. Session state and profile creation live in AppContext
@@ -18,7 +19,7 @@ export function useAuth() {
       password,
       options: {
         data: { full_name: displayName || email.split('@')[0] },
-        emailRedirectTo: `${window.location.origin}${window.location.pathname}`,
+        emailRedirectTo: authRedirectUrl(),
       },
     });
     if (error) throw error;
@@ -33,7 +34,7 @@ export function useAuth() {
 
   const requestPasswordReset = async (email: string) => {
     const { error } = await requireClient().auth.resetPasswordForEmail(email, {
-      redirectTo: `${window.location.origin}${window.location.pathname}`,
+      redirectTo: authRedirectUrl(),
     });
     if (error) throw error;
   };

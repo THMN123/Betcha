@@ -18,6 +18,8 @@ import { GAME_ACCENT } from '../ui/GameCover';
 import type { InputEvent } from '../../../supabase/functions/_shared/games/index.ts';
 import type { GameId } from '../../types';
 import { canResume, loadCheckpoint, newRunToken, saveCheckpoint, type RunCheckpoint } from '../../games/runCheckpoint';
+import { useBackHandler } from '../../native/backButton';
+import { keepScreenAwake } from '../../native/bridge';
 
 /** Everyone's run starts this long after the host taps Start (time to get every player into the arena). */
 const SYNC_START_DELAY_MS = 6000;
@@ -124,6 +126,16 @@ const PlayArenaModal: React.FC = () => {
     }
   }, [activePlayingMatch, practiceGameId]);
 
+  // While the arena is open: Android back = the Leave button, and the screen never dims mid-game.
+  const arenaOpen = !!(activePlayingMatch || practiceGameId);
+  const exitRef = useRef<() => void>(() => {});
+  useBackHandler(arenaOpen, () => exitRef.current());
+  useEffect(() => {
+    if (!arenaOpen) return;
+    keepScreenAwake(true);
+    return () => keepScreenAwake(false);
+  }, [arenaOpen]);
+
   if (!activePlayingMatch && !practiceGameId) return null;
 
   const isPractice = !!practiceGameId;
@@ -217,6 +229,7 @@ const PlayArenaModal: React.FC = () => {
     }
     exitArena();
   };
+  exitRef.current = handleExit;
 
   const accent = GAME_ACCENT[gameId as GameId] ?? GAME_ACCENT.snake;
   const scoreLabel = gameId === 'neondodge' ? (t: number) => `${(t / 60).toFixed(1)}s` : undefined;

@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Betcha</string>
+    <string name="title_activity_main">Betcha</string>
+    <string name="package_name">com.betcha.app</string>
+    <string name="custom_url_scheme">com.betcha.app</string>
+
+    <!-- Connectivity banner -->
+    <string name="offline_banner">No internet connection</string>
+    <string name="online_banner">Back online</string>
+
+    <!-- Native screen: the phone's WebView can't run the app -->
+    <string name="webview_outdated_title">Update Android System WebView</string>
+    <string name="webview_outdated_body">Betcha runs on Android System WebView, and the version on this phone (%2$s) is too old. Version %1$d or newer is needed. It\'s a free update from the Play Store.</string>
+    <string name="webview_missing_title">Android System WebView is needed</string>
+    <string name="webview_missing_body">Betcha runs on Android System WebView, which is turned off or missing on this phone. Install or turn it on from the Play Store, then come back.</string>
+    <string name="webview_open_store">Open Play Store</string>
+    <string name="webview_unknown_version">unknown</string>
+    <string name="try_again">Try again</string>
+    <string name="no_store">No app store found on this phone. Update Android System WebView from your phone\'s settings.</string>
+
+    <!-- Native screen: the game screen (WebView) crashed -->
+    <string name="crash_title">Betcha needs a restart</string>
+    <string name="crash_body">The game screen stopped unexpectedly. Your account, credits and match progress are safe.</string>
+    <string name="crash_restart">Restart Betcha</string>
+</resources>

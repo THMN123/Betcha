@@ -15,6 +15,8 @@ import {
 import { GAMES_LIST } from '../data/initialData';
 import { soundFx } from '../utils/audio';
 import { supabase } from '../lib/supabaseClient';
+import { haptics } from '../native/bridge';
+import type { NativeToast } from '../native';
 import type { InputEvent } from '../../supabase/functions/_shared/games/index.ts';
 
 interface Toast {
@@ -260,6 +262,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const showToast = useCallback((message: string, type: Toast['type'] = 'info') => {
     const id = Math.random().toString(36).substring(2, 9);
     setToast({ id, message, type });
+    if (type !== 'info') haptics.notify(type);
     setTimeout(() => setToast((prev) => (prev?.id === id ? null : prev)), 4500);
   }, []);
 
@@ -287,6 +290,27 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     const rest = params.toString();
     window.history.replaceState({}, document.title, window.location.pathname + (rest ? `?${rest}` : ''));
   }, []);
+
+  // ---- Android app: invites and sign-in links that opened the app, and messages from the native layer
+  useEffect(() => {
+    const onInvite = (e: Event) => {
+      const code = (e as CustomEvent<string>).detail;
+      if (code) setPendingInviteCode(code);
+    };
+    const onToast = (e: Event) => {
+      const t = (e as CustomEvent<NativeToast>).detail;
+      if (t?.message) showToast(t.message, t.type);
+    };
+    const onRecovery = () => setPasswordRecovery(true);
+    window.addEventListener('betcha:invite', onInvite);
+    window.addEventListener('betcha:toast', onToast);
+    window.addEventListener('betcha:password-recovery', onRecovery);
+    return () => {
+      window.removeEventListener('betcha:invite', onInvite);
+      window.removeEventListener('betcha:toast', onToast);
+      window.removeEventListener('betcha:password-recovery', onRecovery);
+    };
+  }, [showToast]);
 
   // ---- Auth session
   useEffect(() => {
@@ -456,6 +480,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   // ---- Navigation & sound
   const setCurrentTab = useCallback((tab: NavigationTab) => {
     soundFx.playClick();
+    haptics.select();
     setCurrentTabState(tab);
   }, []);
 

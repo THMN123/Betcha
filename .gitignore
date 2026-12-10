@@ -6,3 +6,7 @@ coverage/
 *.log
 .env*
 !.env.example
+
+# Locally built Android APKs
+release/
+*.apk

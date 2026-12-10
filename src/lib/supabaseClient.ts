@@ -1,9 +1,12 @@
 import { createClient } from '@supabase/supabase-js';
+import { isNativeApp } from '../native/platform';
 
 declare global {
   interface ImportMetaEnv {
     VITE_SUPABASE_URL?: string;
     VITE_SUPABASE_ANON_KEY?: string;
+    /** Public website, used for invite links shared from the Android app. */
+    VITE_PUBLIC_APP_URL?: string;
   }
   interface ImportMeta {
     readonly env: ImportMetaEnv;
@@ -20,5 +23,11 @@ const supabaseAnonKey =
 export const isSupabaseConfigured = Boolean(supabaseUrl && supabaseAnonKey);
 
 export const supabase = isSupabaseConfigured
-  ? createClient(supabaseUrl, supabaseAnonKey)
+  ? createClient(
+      supabaseUrl,
+      supabaseAnonKey,
+      // In the Android app, sign-in links come back through a deep link with a one-time code (PKCE)
+      // that src/native/index.ts exchanges; the page URL never carries a session there.
+      isNativeApp ? { auth: { flowType: 'pkce', detectSessionInUrl: false } } : undefined
+    )
   : null;

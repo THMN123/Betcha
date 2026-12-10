@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Betcha's console palette (matches src/index.css). -->
+    <color name="betcha_bg">#FF080A10</color>
+    <color name="betcha_border">#FF2C3447</color>
+    <color name="betcha_text">#FFF5F7FB</color>
+    <color name="betcha_text_muted">#FFB9C1D3</color>
+    <color name="betcha_green">#FF34D399</color>
+    <color name="betcha_green_dark">#FF10B981</color>
+
+    <!-- Connectivity banner -->
+    <color name="banner_offline_bg">#F21F1A10</color>
+    <color name="banner_offline_border">#FFF59E0B</color>
+    <color name="banner_offline_text">#FFFDE68A</color>
+    <color name="banner_online_bg">#F20D2A21</color>
+    <color name="banner_online_border">#FF34D399</color>
+    <color name="banner_online_text">#FFA7F3D0</color>
+</resources>

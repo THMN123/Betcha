@@ -1,4 +1,4 @@
-import React, { Suspense, lazy } from 'react';
+import React, { Suspense, lazy, useEffect } from 'react';
 import { AppProvider, useApp } from './context/AppContext';
 import Header from './components/common/Header';
 import BottomNavbar from './components/common/BottomNavbar';
@@ -13,6 +13,8 @@ const AuthLanding = lazy(() => import('./components/auth/AuthLanding'));
 import SetNewPasswordModal from './components/auth/SetNewPasswordModal';
 import CreateMatchSheet from './components/lobbies/CreateMatchSheet';
 import LobbyDetailModal from './components/lobbies/LobbyDetailModal';
+import { useRootBackHandler } from './native/backButton';
+import { hideSplash, leaveApp } from './native/bridge';
 
 /** The open lobby card, available from every screen (Home, Matches, notifications). */
 const LobbySheetHost: React.FC = () => {
@@ -22,7 +24,18 @@ const LobbySheetHost: React.FC = () => {
 };
 
 const AppContent: React.FC = () => {
-  const { currentTab, isAuthenticated, authReady } = useApp();
+  const { currentTab, setCurrentTab, isAuthenticated, authReady } = useApp();
+
+  // Android app: the launch screen stays up until there's something to show.
+  useEffect(() => {
+    if (authReady) hideSplash();
+  }, [authReady]);
+
+  // Android back with nothing open: go to Home first, then leave the app.
+  useRootBackHandler(() => {
+    if (isAuthenticated && currentTab !== 'home') setCurrentTab('home');
+    else leaveApp();
+  });
 
   if (!authReady) {
     return (

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import {
   Sparkles,
@@ -18,12 +18,20 @@ import {
 import MorphingHeading from '../common/MorphingHeading';
 import { useAuth } from '../../hooks/useAuth';
 import { signInAsGuest, signInWithProvider } from '../../lib/supabase';
+import { isNativeApp } from '../../native/platform';
+import { useBackHandler } from '../../native/backButton';
 import { useApp } from '../../context/AppContext';
 
 export const AuthLanding: React.FC = () => {
   const { showToast, pendingInviteCode } = useApp();
   const { signInWithEmail, signUpWithEmail, requestPasswordReset, isSupabaseConfigured } = useAuth();
   const [step, setStep] = useState<'welcome' | 'auth'>(() => (pendingInviteCode ? 'auth' : 'welcome'));
+  // Android back from the sign-in form returns to the welcome screen.
+  useBackHandler(step === 'auth', () => setStep('welcome'));
+  // An invite link that opened the app: go straight to signing in (then the match is joined).
+  useEffect(() => {
+    if (pendingInviteCode) setStep('auth');
+  }, [pendingInviteCode]);
   const [authMode, setAuthMode] = useState<'signin' | 'signup'>('signup');
   const [email, setEmail] = useState('');
   const [displayName, setDisplayName] = useState('');
@@ -110,6 +118,8 @@ export const AuthLanding: React.FC = () => {
     setIsSubmitting(true);
     try {
       await signInWithProvider('google');
+      // App: Google opened in a browser tab and the result comes back by deep link; free the button.
+      if (isNativeApp) setIsSubmitting(false);
     } catch (err: any) {
       setAuthError(
         /provider is not enabled/i.test(err?.message || '')
@@ -134,7 +144,7 @@ export const AuthLanding: React.FC = () => {
   };
 
   return (
-    <div className="h-[100dvh] w-screen bg-zinc-950 text-zinc-100 flex flex-col justify-between overflow-hidden relative select-none font-sans antialiased">
+    <div className="h-[100dvh] w-screen bg-zinc-950 text-zinc-100 flex flex-col justify-between overflow-x-hidden overflow-y-auto relative select-none font-sans antialiased pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)]">
       {/* Dynamic Cyber Neon Glow Mesh */}
       <div className="absolute inset-0 pointer-events-none overflow-hidden z-0">
         <div className="absolute -top-32 -left-32 w-[500px] h-[500px] bg-emerald-500/20 rounded-full blur-[140px] opacity-30" />

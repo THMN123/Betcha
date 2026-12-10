@@ -1,0 +1,120 @@
+name: Android APK
+
+# Builds the Betcha Android app (the web app wrapped with Capacitor) into an APK that installs on any
+# Android 8.0+ phone. Download it from the run's "Artifacts", or from the Release when you push a tag
+# like v1.0.1.
+#
+# Signing: add these repository secrets (Settings > Secrets and variables > Actions) so every build
+# is signed with the same release key and installs as an update over the previous version:
+#   BETCHA_KEYSTORE_BASE64    base64 of the .jks file   (base64 -w0 betcha-release.jks)
+#   BETCHA_KEYSTORE_PASSWORD
+#   BETCHA_KEY_ALIAS          (betcha)
+#   BETCHA_KEY_PASSWORD
+# Without them the APK is signed with a throwaway debug key: it installs, but not over a release build.
+
+on:
+  push:
+    branches: ['**']
+    tags: ['v*']
+    paths:
+      - 'src/**'
+      - 'public/**'
+      - 'android/**'
+      - 'index.html'
+      - 'package.json'
+      - 'package-lock.json'
+      - 'capacitor.config.ts'
+      - 'vite.config.ts'
+      - 'supabase/functions/_shared/**'
+      - '.github/workflows/android.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write # only used to attach the APK to a Release on tag pushes
+
+concurrency:
+  group: android-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24 # the Capacitor 9 CLI needs Node 24+
+          cache: npm
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+          cache: gradle
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Type-check
+        run: npx tsc --noEmit
+
+      - name: Build the web app and copy it into the Android project
+        run: |
+          npm run build
+          npx cap sync android
+
+      - name: Version
+        run: |
+          # versionCode must increase with every release: use the run number (local builds are 1).
+          echo "BETCHA_VERSION_CODE=$((GITHUB_RUN_NUMBER + 1))" >> "$GITHUB_ENV"
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+            echo "BETCHA_VERSION_NAME=${GITHUB_REF_NAME#v}" >> "$GITHUB_ENV"
+          else
+            echo "BETCHA_VERSION_NAME=$(node -p "require('./package.json').version")-build.$GITHUB_RUN_NUMBER" >> "$GITHUB_ENV"
+          fi
+
+      - name: Release signing key
+        env:
+          KEYSTORE_BASE64: ${{ secrets.BETCHA_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.BETCHA_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.BETCHA_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.BETCHA_KEY_PASSWORD }}
+        run: |
+          if [ -n "$KEYSTORE_BASE64" ]; then
+            echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/betcha-release.jks"
+            {
+              echo "BETCHA_KEYSTORE_FILE=$RUNNER_TEMP/betcha-release.jks"
+              echo "BETCHA_KEYSTORE_PASSWORD=$KEYSTORE_PASSWORD"
+              echo "BETCHA_KEY_ALIAS=${KEY_ALIAS:-betcha}"
+              echo "BETCHA_KEY_PASSWORD=${KEY_PASSWORD:-$KEYSTORE_PASSWORD}"
+              echo "APK_SUFFIX="
+            } >> "$GITHUB_ENV"
+          else
+            echo "::warning::No BETCHA_KEYSTORE_BASE64 secret: this APK is signed with a debug key and won't install over a release-signed Betcha."
+            echo "APK_SUFFIX=-debugkey" >> "$GITHUB_ENV"
+          fi
+
+      - name: Build the APK
+        working-directory: android
+        run: ./gradlew assembleRelease --no-daemon
+
+      - name: Name the APK
+        run: |
+          mkdir -p out
+          cp android/app/build/outputs/apk/release/app-release.apk "out/Betcha-${BETCHA_VERSION_NAME}${APK_SUFFIX}.apk"
+          ls -la out
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Betcha-${{ env.BETCHA_VERSION_NAME }}${{ env.APK_SUFFIX }}
+          path: out/*.apk
+          if-no-files-found: error
+
+      - name: Attach to a GitHub Release (tags only)
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: out/*.apk
+          generate_release_notes: true

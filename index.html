@@ -2,7 +2,7 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <title>Betcha — Challenge Friends to Arcade Games</title>
     <meta name="description" content="Challenge friends to quick arcade games. Everyone plays the same game, and the highest score takes the pot. Play credits only." />
     <meta name="theme-color" content="#09090b" />
@@ -15,6 +15,12 @@
   </head>
   <body>
     <div id="root"></div>
+    <script>
+      // Android app safety net: never leave the native launch screen up if the app fails to start.
+      setTimeout(function () {
+        try { window.Capacitor && window.Capacitor.nativePromise('SplashScreen', 'hide', {}); } catch (e) {}
+      }, 8000);
+    </script>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

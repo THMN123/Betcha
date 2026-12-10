@@ -8,6 +8,7 @@ import type { GameId } from '../../types';
 import { GAMES_LIST } from '../../data/initialData';
 import GameCover, { GAME_ACCENT } from '../ui/GameCover';
 import { useApp } from '../../context/AppContext';
+import { haptics } from '../../native/bridge';
 
 /** A cut-off match run to continue (rebuilt from its recorded inputs). */
 export interface ResumeFrom {
@@ -36,11 +37,7 @@ export interface GameProps {
 
 /** A short buzz on phones that support it (a physical "click" for game controls). */
 export function haptic(ms = 8): void {
-  try {
-    navigator.vibrate?.(ms);
-  } catch {
-    /* not supported */
-  }
+  haptics.tap(ms > 12 ? 'medium' : 'light');
 }
 
 // ---------------------------------------------------------------------------

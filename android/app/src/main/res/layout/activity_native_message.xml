@@ -1,0 +1,80 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Full-screen native message (WebView missing/outdated, game screen crashed). Filled in by NativeScreen.java. -->
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:fillViewport="true"
+    android:fitsSystemWindows="true">
+
+    <LinearLayout
+        android:id="@+id/native_message_content"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="center"
+        android:orientation="vertical"
+        android:paddingStart="28dp"
+        android:paddingTop="40dp"
+        android:paddingEnd="28dp"
+        android:paddingBottom="40dp">
+
+        <ImageView
+            android:layout_width="96dp"
+            android:layout_height="96dp"
+            android:importantForAccessibility="no"
+            android:src="@drawable/betcha_logo" />
+
+        <TextView
+            android:id="@+id/native_message_title"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="28dp"
+            android:accessibilityHeading="true"
+            android:gravity="center"
+            android:textColor="@color/betcha_text"
+            android:textSize="24sp"
+            android:textStyle="bold"
+            tools:targetApi="p"
+            tools:text="Betcha needs a restart" />
+
+        <TextView
+            android:id="@+id/native_message_body"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:gravity="center"
+            android:lineSpacingExtra="4dp"
+            android:maxWidth="420dp"
+            android:textColor="@color/betcha_text_muted"
+            android:textSize="15sp"
+            tools:text="The game screen stopped unexpectedly." />
+
+        <Button
+            android:id="@+id/native_message_primary"
+            style="?android:attr/borderlessButtonStyle"
+            android:layout_width="match_parent"
+            android:layout_height="52dp"
+            android:layout_marginTop="32dp"
+            android:background="@drawable/bg_button_primary"
+            android:textAllCaps="false"
+            android:textColor="@color/betcha_bg"
+            android:textSize="16sp"
+            android:textStyle="bold"
+            tools:text="Restart Betcha" />
+
+        <Button
+            android:id="@+id/native_message_secondary"
+            style="?android:attr/borderlessButtonStyle"
+            android:layout_width="match_parent"
+            android:layout_height="52dp"
+            android:layout_marginTop="10dp"
+            android:background="@drawable/bg_button_secondary"
+            android:textAllCaps="false"
+            android:textColor="@color/betcha_text"
+            android:textSize="16sp"
+            android:textStyle="bold"
+            android:visibility="gone"
+            tools:text="Try again"
+            tools:visibility="visible" />
+    </LinearLayout>
+</ScrollView>

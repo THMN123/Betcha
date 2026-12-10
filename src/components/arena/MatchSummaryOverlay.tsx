@@ -63,7 +63,7 @@ export const MatchSummaryOverlay: React.FC<MatchSummaryOverlayProps> = ({ room, 
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
       transition={{ duration: 0.25, ease: 'easeOut' }}
-      className="fixed inset-0 z-[55] bg-zinc-950/95 backdrop-blur-xl flex flex-col items-center justify-center p-4 overflow-y-auto"
+      className="fixed inset-0 z-[55] bg-zinc-950/95 backdrop-blur-xl flex flex-col items-center justify-center p-4 pt-[max(1rem,env(safe-area-inset-top))] pb-[max(1rem,env(safe-area-inset-bottom))] overflow-y-auto"
     >
       <div
         className="absolute inset-0 pointer-events-none"

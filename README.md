@@ -78,7 +78,7 @@ Run the game tests with `cd supabase/functions && deno test _shared/games/`.
 
 ## Run locally
 
-Prerequisites: Node.js
+Prerequisites: Node.js (24+ for the Android tooling)
 
 ```bash
 npm install
@@ -94,6 +94,70 @@ VITE_SUPABASE_ANON_KEY=your-publishable-anon-key
 ```bash
 npm run dev
 ```
+
+## Android app
+
+The Android app is this web app, built and bundled into an APK with [Capacitor 9](https://capacitorjs.com)
+(`capacitor.config.ts`, `android/`). It starts instantly from local files and talks to Supabase directly, so
+every web change ships in the next APK. Around the WebView it adds native pieces where they matter:
+
+- **Native launch screen** (Android 12 splash API, backported to 8-11) that stays up until the first screen is ready.
+- **Native screens** when the web app can't run: the phone's Android System WebView is missing or too old
+  (Tailwind v4 needs Chromium 111+; it links to the Play Store update), or the WebView crashes (restart screen,
+  no app crash; match runs resume from their checkpoint).
+- **Native "No internet" banner**, and the WebView's online/offline state kept in sync so unsent runs retry at once.
+- **Google sign-in in a Chrome Custom Tab** (Google blocks sign-in inside WebViews) with PKCE, returning through
+  the `com.betcha.app://auth-callback` deep link; email confirmation and password-reset links come back the same way.
+- **Invite links** (`https://betcha-theta.vercel.app/?room=CODE`) open the app when it's installed
+  (verified App Links via `public/.well-known/assetlinks.json`) and join the match after sign-in.
+- **Android back button/gesture**: closes the open sheet, leaves the game (same confirm as the X button),
+  goes back to Home, then sends the app to the background.
+- Native **share sheet** and **clipboard** for invites, **haptics** for game controls/tabs/results, **screen kept on**
+  during games, edge-to-edge layout with safe areas, portrait lock, adaptive + themed (Android 13) icon.
+
+The web/native glue lives in `src/native/` (it does nothing in a normal browser); the native code is in
+`android/app/src/main/java/com/betcha/app/`.
+
+### Install on a phone
+
+Copy the APK to the phone (or download it from GitHub), open it, and allow "Install unknown apps" for the app you
+opened it with when Android asks. Works on Android 8.0 or newer, any CPU type (the APK has no native libraries).
+
+### One-time Supabase setting for the app
+
+Authentication → URL Configuration → Redirect URLs → add `com.betcha.app://**`.
+Without it, Google sign-in and email links finish on the website instead of returning to the app
+(email + password sign-in works either way).
+
+### Build the APK yourself
+
+Prerequisites: Node.js 24+, JDK 21, and the Android SDK (Android Studio installs it; set `ANDROID_HOME`).
+
+```bash
+npm install
+npm run android:apk
+```
+
+The APK is `android/app/build/outputs/apk/release/app-release.apk`. Use `npm run android:open` to work in
+Android Studio. After changing web code, run `npm run android:sync` (or `android:apk`) so the app gets the new build.
+
+**Signing key:** every release must be signed with the *same* key, or phones refuse to install it as an update.
+Put the key in `android/keystore.properties` (git-ignored, never commit it or the `.jks`):
+
+```
+storeFile=/absolute/path/to/betcha-release.jks
+storePassword=...
+keyAlias=betcha
+keyPassword=...
+```
+
+Without it, release builds are signed with your local debug key. If you ever change keys, update the fingerprint in
+`public/.well-known/assetlinks.json` (`keytool -list -v -keystore betcha-release.jks`) and redeploy the website.
+
+**CI:** `.github/workflows/android.yml` builds an APK on every push that touches the app (download it from the run's
+Artifacts) and attaches it to a GitHub Release when you push a tag like `v1.0.1`. Add the repository secrets
+`BETCHA_KEYSTORE_BASE64` (`base64 -w0 betcha-release.jks`), `BETCHA_KEYSTORE_PASSWORD`, `BETCHA_KEY_ALIAS` and
+`BETCHA_KEY_PASSWORD` so CI builds use the release key.
 
 ## Known limits
 

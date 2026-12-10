@@ -1,0 +1,12 @@
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "com.betcha.app",
+      "sha256_cert_fingerprints": [
+        "4E:17:A7:DF:7D:B6:00:84:97:EC:2D:FA:70:06:90:DD:21:7B:62:AC:21:DD:30:68:92:FD:C8:5C:7D:A9:DD:ED"
+      ]
+    }
+  }
+]
