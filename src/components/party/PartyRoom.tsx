@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import type { PublicLightningEntry } from '../../party/engine';
 import confetti from 'canvas-confetti';
-import { X, MoreHorizontal, Wifi, WifiOff, Loader2, RotateCcw, Shuffle, SkipForward, Undo2, Flag, Trophy, Zap, LogOut, Users, Repeat } from 'lucide-react';
+import { X, MoreHorizontal, Wifi, WifiOff, Loader2, RotateCcw, Shuffle, SkipForward, Undo2, Flag, Trophy, Zap, LogOut, Users, Repeat, Maximize, Minimize } from 'lucide-react';
 import { useParty } from '../../party/PartyContext';
 import { usePartyRoom, type Me } from '../../party/usePartyRoom';
 import { type Action, type Feedback, type PublicState, type TeamIdx } from '../../party/engine';
@@ -328,6 +328,7 @@ const RoomInner: React.FC<{ me: Me; code: string; isHost: boolean; screen?: bool
             {status === 'live' ? <Wifi className="w-3.5 h-3.5" /> : <WifiOff className="w-3.5 h-3.5" />}
             {status === 'live' ? (isScreen ? 'Screen' : isHost ? 'Hosting' : 'Live') : status === 'noHost' ? 'Host away' : 'Connecting'}
           </span>
+          {isScreen && <FullScreenButton />}
           {isHost && view && (
             <button type="button" onClick={() => setMenu(true)} aria-label="Game controls" className="w-10 h-10 -mr-2 rounded-full hover:bg-white/10 flex items-center justify-center">
               <MoreHorizontal className="w-6 h-6" />
@@ -357,6 +358,31 @@ const RoomInner: React.FC<{ me: Me; code: string; isHost: boolean; screen?: bool
       <FlashLayer flash={flash} />
       {isHost && view && <HostMenu open={menu} onClose={() => setMenu(false)} view={view} act={act} onEnd={endGame} />}
     </div>
+  );
+};
+
+/** TV screen: hide the browser's bars so the board fills the TV. */
+const FullScreenButton: React.FC = () => {
+  const [full, setFull] = useState(() => Boolean(document.fullscreenElement));
+  useEffect(() => {
+    const onChange = () => setFull(Boolean(document.fullscreenElement));
+    document.addEventListener('fullscreenchange', onChange);
+    return () => document.removeEventListener('fullscreenchange', onChange);
+  }, []);
+  if (!document.fullscreenEnabled) return null;
+  const toggle = () => {
+    if (document.fullscreenElement) document.exitFullscreen().catch(() => undefined);
+    else document.documentElement.requestFullscreen().catch(() => undefined);
+  };
+  return (
+    <button
+      type="button"
+      onClick={toggle}
+      className="h-9 px-3 rounded-full bg-white/10 hover:bg-white/15 text-xs font-bold text-white inline-flex items-center gap-1.5"
+    >
+      {full ? <Minimize className="w-4 h-4" /> : <Maximize className="w-4 h-4" />}
+      {full ? 'Exit full screen' : 'Full screen'}
+    </button>
   );
 };
 

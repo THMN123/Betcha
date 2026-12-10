@@ -329,8 +329,8 @@ const LightningRound: React.FC<Props> = ({ view, meId, myTeam, isHost, isScreen,
         <EyeOff className="w-14 h-14 mx-auto text-sky-300" />
         <h2 className="text-2xl font-black text-white">Don't look!</h2>
         <p className="text-zinc-300 max-w-sm mx-auto">
-          <b className="text-white">{nameOf(view, p1)}</b> is answering first. Step out of the room or cover your ears until they're done:
-          you mustn't hear their answers.
+          <b className="text-white">{nameOf(view, p1)}</b> is answering first. Step out of the room until they're done: you mustn't
+          hear their answers or see them on the TV.
         </p>
         {revealDone && (
           <button type="button" onClick={() => act({ t: 'lnext' })} className="w-full h-16 rounded-2xl bg-sky-400 text-zinc-950 text-xl font-black">
@@ -365,7 +365,8 @@ const LightningRound: React.FC<Props> = ({ view, meId, myTeam, isHost, isScreen,
           <span className={`text-3xl font-black tabular-nums ${left <= 5 ? 'text-rose-400' : 'text-white'}`}>{Math.max(0, Math.ceil(left))}</span>
         )}
       </div>
-      <LightningBoard view={view} hideFirst={false} big={isScreen} />
+      {/* While player 2 answers, player 1's answers stay covered on every shared screen (the TV above all). */}
+      <LightningBoard view={view} hideFirst={l.stage === 'p2' && p1 !== p2} big={isScreen} />
       {l.stage === 'r1' && l.shown >= l.questions.length && p1 !== p2 && (
         isHost ? (
           <button type="button" onClick={() => act({ t: 'lnext' })} className="w-full h-14 rounded-2xl bg-sky-400 text-zinc-950 font-black text-lg">

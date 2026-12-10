@@ -67,7 +67,10 @@ A team survey game for a room full of people, no credits and no account needed. 
 
 1. **Host a game** on one phone: pick 3, 4 or 5 rounds, the Lightning round on or off, and "Family friendly"
    (hides 60 adult questions). Everyone else scans the QR code, opens the invite link or types the 5-letter code.
-   One extra device (a laptop on the TV) can join as **TV screen**: it shows the board and isn't on a team.
+   One extra device can join as **TV screen**: it shows the board big for the room and isn't on a team. Use a smart TV's
+   browser or a laptop on the TV (HDMI or casting): open the website → Survey Showdown → **Join with a code** → turn on
+   **Use as the TV screen** → **Show the board here**, then **Full screen**. During the Lightning round the TV keeps
+   player 1's answers covered while player 2 answers.
 2. **Make teams**: players are split at random into two teams; any number works (odd numbers give one team an extra
    player). Each team sits together. The host can shuffle again or move someone; late arrivals go to the smaller team.
 3. **Rounds**: one player from each team steps up for the **face-off** and buzzes in. The best answer wins the choice
