@@ -25,18 +25,38 @@ import { useParty } from '../../party/PartyContext';
 import { GAME_NAME as PARTY_GAME_NAME } from '../../party/name';
 import { useApp } from '../../context/AppContext';
 
-export const AuthLanding: React.FC = () => {
+type AuthMode = 'signin' | 'signup';
+
+interface AuthLandingProps {
+  /** Website: the form to show (from /login or /signup). */
+  mode?: AuthMode;
+  /** Website: there is a landing page, so the form is shown on its own and Back returns there. */
+  onBack?: () => void;
+  /** Website: keeps the address bar in step with the Create Account / Sign In tabs. */
+  onModeChange?: (mode: AuthMode) => void;
+}
+
+export const AuthLanding: React.FC<AuthLandingProps> = ({ mode, onBack, onModeChange }) => {
   const { showToast, pendingInviteCode } = useApp();
   const { openHub } = useParty();
   const { signInWithEmail, signUpWithEmail, requestPasswordReset, isSupabaseConfigured } = useAuth();
-  const [step, setStep] = useState<'welcome' | 'auth'>(() => (pendingInviteCode ? 'auth' : 'welcome'));
+  const [welcomeStep, setStep] = useState<'welcome' | 'auth'>(() => (pendingInviteCode ? 'auth' : 'welcome'));
+  const step = onBack ? 'auth' : welcomeStep;
+  const goBack = onBack ?? (() => setStep('welcome'));
   // Android back from the sign-in form returns to the welcome screen.
-  useBackHandler(step === 'auth', () => setStep('welcome'));
+  useBackHandler(!onBack && step === 'auth', () => setStep('welcome'));
   // An invite link that opened the app: go straight to signing in (then the match is joined).
   useEffect(() => {
     if (pendingInviteCode) setStep('auth');
   }, [pendingInviteCode]);
-  const [authMode, setAuthMode] = useState<'signin' | 'signup'>('signup');
+  const [authMode, setAuthModeState] = useState<AuthMode>(mode ?? 'signup');
+  useEffect(() => {
+    if (mode) setAuthModeState(mode);
+  }, [mode]);
+  const setAuthMode = (m: AuthMode) => {
+    setAuthModeState(m);
+    onModeChange?.(m);
+  };
   const [email, setEmail] = useState('');
   const [displayName, setDisplayName] = useState('');
   const [password, setPassword] = useState('');
@@ -198,7 +218,7 @@ export const AuthLanding: React.FC = () => {
 
       {/* Header Bar */}
       <header className="relative z-20 w-full max-w-6xl mx-auto px-4 py-5 flex items-center justify-between shrink-0">
-        <div className="flex items-center gap-2.5 cursor-pointer" onClick={() => setStep('welcome')}>
+        <div className="flex items-center gap-2.5 cursor-pointer" onClick={goBack}>
           <div className="w-10 h-10 rounded-2xl bg-gradient-to-tr from-emerald-500 via-teal-400 to-indigo-600 p-0.5 shadow-lg shadow-emerald-500/25">
             <div className="w-full h-full bg-zinc-950 rounded-[14px] flex items-center justify-center">
               <Gamepad2 className="w-5 h-5 text-emerald-400" />
@@ -213,7 +233,7 @@ export const AuthLanding: React.FC = () => {
           {step === 'auth' ? (
             <button
               type="button"
-              onClick={() => setStep('welcome')}
+              onClick={goBack}
               className="px-3.5 py-1.5 rounded-xl bg-zinc-900/90 hover:bg-zinc-800 border border-zinc-800 text-xs font-semibold text-zinc-300 flex items-center gap-2 transition-all shadow-md backdrop-blur-md"
             >
               <ArrowLeft className="w-3.5 h-3.5" />

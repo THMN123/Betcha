@@ -1,5 +1,5 @@
 import React from 'react';
-import { Award, LogOut, ChevronRight } from 'lucide-react';
+import { Award, LogOut, ChevronRight, Download, Share2 } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
 import { cr } from '../../utils/credits';
 import AdminReviewPanel from './AdminReviewPanel';
@@ -7,6 +7,43 @@ import GameErrorBoundary from '../common/GameErrorBoundary';
 import GameCover from '../ui/GameCover';
 import StatusPill from '../lobbies/StatusPill';
 import { GAMES_LIST } from '../../data/initialData';
+import { PUBLIC_WEB_URL, isNativeApp } from '../../native/platform';
+import { copyText, nativeShare } from '../../native/bridge';
+import { linkTo } from '../../lib/route';
+
+/** Website: link to the Android download page. App: share that page with friends. */
+const GetTheApp: React.FC = () => {
+  const { showToast } = useApp();
+  const url = `${PUBLIC_WEB_URL}/download`;
+  const cls =
+    'w-full rounded-2xl bg-white/[0.04] hover:bg-white/[0.08] border border-white/[0.07] p-4 flex items-center gap-3 text-left';
+  if (isNativeApp) {
+    const share = async () => {
+      if (await nativeShare({ title: 'Betcha', text: 'Get Betcha for Android', url })) return;
+      showToast((await copyText(url)) ? 'Download link copied' : url, 'info');
+    };
+    return (
+      <button type="button" onClick={share} className={cls}>
+        <Share2 className="w-5 h-5 text-emerald-300 shrink-0" />
+        <span className="flex-1">
+          <span className="block text-sm font-bold text-white">Share the app</span>
+          <span className="block text-xs text-zinc-400">Send friends the download link</span>
+        </span>
+        <ChevronRight className="w-4 h-4 text-zinc-500" />
+      </button>
+    );
+  }
+  return (
+    <a href="/download" onClick={linkTo('download')} className={cls}>
+      <Download className="w-5 h-5 text-emerald-300 shrink-0" />
+      <span className="flex-1">
+        <span className="block text-sm font-bold text-white">Get the Android app</span>
+        <span className="block text-xs text-zinc-400">Download it, or send the link to friends</span>
+      </span>
+      <ChevronRight className="w-4 h-4 text-zinc-500" />
+    </a>
+  );
+};
 
 /** Player card, stats, trophies and match history. */
 const ProfileView: React.FC = () => {
@@ -105,7 +142,8 @@ const ProfileView: React.FC = () => {
         </GameErrorBoundary>
       )}
 
-      <section className="pt-2">
+      <section className="pt-2 space-y-3">
+        <GetTheApp />
         <button
           type="button"
           onClick={logout}

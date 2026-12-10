@@ -4,6 +4,14 @@ Challenge friends to quick arcade games (Cyber Snake, 2048 Neon Rush, Neon Refle
 Everyone buys in with **play credits**, plays the same game, and the highest score takes the pot (minus a 5% fee).
 Tied players split the prize for the places they share equally. Credits have no cash value (yet).
 
+## The website
+
+Signed-out visitors land on a landing page (`/`) that explains Betcha, with **Log in** and **Sign up** buttons that open
+the sign-in form (`/login`, `/signup`). After signing in, `/` is the app itself. `/download` has the Android app with
+install instructions (see [Publishing an app build](#publishing-an-app-build)). These pages live in `src/components/site/`;
+`vercel.json` serves `index.html` for `/login`, `/signup` and `/download`. The Android app skips the landing page and
+opens on its own welcome screen.
+
 ## How a match works
 
 1. Host creates a lobby (game, buy-in, 2/4/8 players, winner-takes-all or 70/30) and shares the invite link or code.
@@ -143,8 +151,25 @@ The web/native glue lives in `src/native/` (it does nothing in a normal browser)
 
 ### Install on a phone
 
-Copy the APK to the phone (or download it from GitHub), open it, and allow "Install unknown apps" for the app you
-opened it with when Android asks. Works on Android 8.0 or newer, any CPU type (the APK has no native libraries).
+Open https://betcha-theta.vercel.app/download on the phone, tap **Download APK** and follow the steps on that page
+(allow "Install unknown apps" for Chrome when Android asks). Works on Android 8.0 or newer, any CPU type (the APK has
+no native libraries).
+
+### Publishing an app build
+
+The download page lists every **GitHub Release** of this repository that has an `.apk` attached, newest first, straight
+from the GitHub API: publish a release and it's on the website within minutes, no redeploy. Builds whose file name contains
+`debugkey` are never listed.
+
+1. Bump `"version"` in `package.json` (e.g. `1.2.1`). The Android version code comes from it (1.2.1 → 10201), so every
+   new version installs over the previous one.
+2. Build it signed with the release key: `npm run android:apk`, then rename
+   `android/app/build/outputs/apk/release/app-release.apk` to `Betcha-1.2.1.apk`.
+3. Create a release tagged `v1.2.1` on GitHub (Releases → Draft a new release), write what's new in the description
+   (it's shown on the download page) and attach the APK.
+
+Or let CI do steps 2 and 3: with the signing secrets below set, pushing the tag `v1.2.1` builds the APK and attaches it
+to the release.
 
 ### One-time Supabase setting for the app
 
@@ -180,7 +205,7 @@ Without it, release builds are signed with your local debug key. If you ever cha
 `public/.well-known/assetlinks.json` (`keytool -list -v -keystore betcha-release.jks`) and redeploy the website.
 
 **CI:** `.github/workflows/android.yml` builds an APK on every push that touches the app (download it from the run's
-Artifacts) and attaches it to a GitHub Release when you push a tag like `v1.0.1`. Add the repository secrets
+Artifacts) and attaches release-signed APKs to a GitHub Release (and so the download page) when you push a tag like `v1.2.1`. Add the repository secrets
 `BETCHA_KEYSTORE_BASE64` (`base64 -w0 betcha-release.jks`), `BETCHA_KEYSTORE_PASSWORD`, `BETCHA_KEY_ALIAS` and
 `BETCHA_KEY_PASSWORD` so CI builds use the release key.
 

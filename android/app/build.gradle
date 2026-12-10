@@ -20,9 +20,15 @@ def signingValue = { String key, String envName -> signingProps.getProperty(key)
 def releaseStoreFile = signingValue('storeFile', 'BETCHA_KEYSTORE_FILE')
 def hasReleaseKey = releaseStoreFile && rootProject.file(releaseStoreFile).exists()
 
-// Version: CI passes BETCHA_VERSION_CODE (must go up with every release) and BETCHA_VERSION_NAME.
-def betchaVersionCode = (System.getenv('BETCHA_VERSION_CODE') ?: '1') as int
-def betchaVersionName = System.getenv('BETCHA_VERSION_NAME') ?: '1.0.0'
+// Version: "version" in package.json (CI uses the tag name for releases). The version code that Android compares
+// on updates comes from it: 1.2.3 -> 10203, so every higher version installs over the one before.
+// BETCHA_VERSION_NAME and BETCHA_VERSION_CODE override them.
+def packageVersion = new groovy.json.JsonSlurper().parse(rootProject.file('../package.json')).version as String
+def betchaVersionName = System.getenv('BETCHA_VERSION_NAME') ?: packageVersion
+def versionParts = (betchaVersionName =~ /^(\d+)\.(\d+)\.(\d+)/)
+if (!versionParts.find()) throw new GradleException("Version '${betchaVersionName}' must start with major.minor.patch")
+def betchaVersionCode = (System.getenv('BETCHA_VERSION_CODE') ?:
+        (versionParts.group(1) as int) * 10000 + (versionParts.group(2) as int) * 100 + (versionParts.group(3) as int)) as int
 
 def androidxAppCompatVersion = rootProject.ext.androidxAppCompatVersion
 def androidxCoordinatorLayoutVersion = rootProject.ext.androidxCoordinatorLayoutVersion

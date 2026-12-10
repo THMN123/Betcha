@@ -15,7 +15,12 @@ export const APP_SCHEME = 'com.betcha.app';
  */
 export const NATIVE_AUTH_CALLBACK = `${APP_SCHEME}://auth-callback`;
 
-/** Redirect target for auth emails and OAuth: back into the app on Android, back to this page on the web. */
+/**
+ * Redirect target for auth emails and OAuth: back into the app on Android, back to the site on the web
+ * (to the front page from the website's /login and /signup pages, which only exist while signed out).
+ */
 export function authRedirectUrl(): string {
-  return isNativeApp ? NATIVE_AUTH_CALLBACK : `${window.location.origin}${window.location.pathname}`;
+  if (isNativeApp) return NATIVE_AUTH_CALLBACK;
+  const path = /^\/(login|signup)\/?$/.test(window.location.pathname) ? '/' : window.location.pathname;
+  return `${window.location.origin}${path}`;
 }

@@ -7,6 +7,7 @@ declare global {
     VITE_SUPABASE_ANON_KEY?: string;
     /** Public website, used for invite links shared from the Android app. */
     VITE_PUBLIC_APP_URL?: string;
+    VITE_RELEASES_REPO?: string;
   }
   interface ImportMeta {
     readonly env: ImportMetaEnv;

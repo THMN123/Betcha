@@ -1,6 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Send, Loader2 } from 'lucide-react';
-import QRCode from 'qrcode';
 import type { PublicState, TeamIdx } from '../../party/engine';
 
 export { GAME_NAME } from '../../party/name';
@@ -126,24 +125,7 @@ export const Scoreboard: React.FC<{ view: PublicState; myTeam: TeamIdx | null }>
   );
 };
 
-/** A QR code for joining (drawn locally: nothing is sent anywhere). */
-export const QR: React.FC<{ text: string; size?: number; className?: string }> = ({ text, size = 180, className = '' }) => {
-  const [src, setSrc] = useState<string | null>(null);
-  useEffect(() => {
-    let alive = true;
-    QRCode.toDataURL(text, { margin: 1, width: size * 2, color: { dark: '#09090b', light: '#ffffff' }, errorCorrectionLevel: 'M' })
-      .then((url) => alive && setSrc(url))
-      .catch(() => alive && setSrc(null));
-    return () => {
-      alive = false;
-    };
-  }, [text, size]);
-  return (
-    <div className={`rounded-2xl bg-white p-2 inline-flex ${className}`} style={{ width: size + 16, height: size + 16 }}>
-      {src ? <img src={src} alt="QR code to join the game" width={size} height={size} /> : <div style={{ width: size, height: size }} />}
-    </div>
-  );
-};
+export { QR } from '../ui/QR';
 
 /**
  * Text box for answers. Clears and re-enables once the host has taken the answer (the game's

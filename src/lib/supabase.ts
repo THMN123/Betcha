@@ -1,7 +1,7 @@
 export { supabase, isSupabaseConfigured } from './supabaseClient';
 import { Browser } from '@capacitor/browser';
 import { supabase } from './supabaseClient';
-import { NATIVE_AUTH_CALLBACK, isNativeApp } from '../native/platform';
+import { NATIVE_AUTH_CALLBACK, authRedirectUrl, isNativeApp } from '../native/platform';
 
 /**
  * Starts Google sign-in. Requires the Google provider to be enabled in Supabase.
@@ -22,7 +22,7 @@ export async function signInWithProvider(provider: 'google' = 'google') {
   }
   const { data, error } = await supabase.auth.signInWithOAuth({
     provider,
-    options: { redirectTo: `${window.location.origin}${window.location.pathname}` },
+    options: { redirectTo: authRedirectUrl() },
   });
   if (error) throw error;
   return data;

@@ -1,8 +1,8 @@
 name: Android APK
 
 # Builds the Betcha Android app (the web app wrapped with Capacitor) into an APK that installs on any
-# Android 8.0+ phone. Download it from the run's "Artifacts", or from the Release when you push a tag
-# like v1.0.1.
+# Android 8.0+ phone. Download it from the run's "Artifacts". Pushing a tag like v1.2.1 (matching "version"
+# in package.json) also attaches it to a GitHub Release, which puts it on the website's /download page.
 #
 # Signing: add these repository secrets (Settings > Secrets and variables > Actions) so every build
 # is signed with the same release key and installs as an update over the previous version:
@@ -67,8 +67,7 @@ jobs:
 
       - name: Version
         run: |
-          # versionCode must increase with every release: use the run number (local builds are 1).
-          echo "BETCHA_VERSION_CODE=$((GITHUB_RUN_NUMBER + 1))" >> "$GITHUB_ENV"
+          # The version code comes from the version name (1.2.3 -> 10203, see android/app/build.gradle).
           if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
             echo "BETCHA_VERSION_NAME=${GITHUB_REF_NAME#v}" >> "$GITHUB_ENV"
           else
@@ -112,8 +111,10 @@ jobs:
           path: out/*.apk
           if-no-files-found: error
 
-      - name: Attach to a GitHub Release (tags only)
-        if: startsWith(github.ref, 'refs/tags/v')
+      # The website's download page lists the APKs on Releases. Debug-key builds can't update a release build,
+      # so they are never attached there.
+      - name: Attach to a GitHub Release (tags only, release key only)
+        if: startsWith(github.ref, 'refs/tags/v') && env.APK_SUFFIX == ''
         uses: softprops/action-gh-release@v2
         with:
           files: out/*.apk
