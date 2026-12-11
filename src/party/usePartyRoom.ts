@@ -178,6 +178,15 @@ export function usePartyRoom({ code, me, isHost, settings, screen }: RoomOptions
     else linkRef.current?.send('act', { from: m.id, a: hello });
   }, [isHost, hostApply, screen]);
 
+  // A new name (or picture) reaches everyone straight away, in the middle of a game too.
+  const named = useRef(`${me.name}|${me.avatar ?? ''}`);
+  useEffect(() => {
+    const k = `${me.name}|${me.avatar ?? ''}`;
+    if (k === named.current) return;
+    named.current = k;
+    sendHello();
+  }, [me.name, me.avatar, sendHello]);
+
   // Connect (and, for the host, load or create the game).
   useEffect(() => {
     let cancelled = false;

@@ -10,8 +10,6 @@ interface Props {
   isHost: boolean;
   isScreen: boolean;
   act: (a: Action) => void;
-  /** Index of the answer that was just revealed (for the flip). */
-  flipIdx: number | null;
 }
 
 /** Three strike marks; filled ones light up red. */
@@ -35,7 +33,8 @@ const AnswerSlot: React.FC<{
   answer: { text: string; points: number } | null;
   wonBy: TeamIdx | null;
   multiplier: number;
-  flip: boolean;
+  /** Turn over now, after this many ms (so the card lands with its ding); null: no animation. */
+  flip: number | null;
   big?: boolean;
 }> = ({ rank, answer, wonBy, multiplier, flip, big }) => {
   if (!answer) {
@@ -52,7 +51,8 @@ const AnswerSlot: React.FC<{
   const unclaimed = wonBy === null;
   return (
     <li
-      className={`${big ? 'h-16' : 'h-11'} rounded-2xl border flex items-stretch overflow-hidden ${flip ? 'slot-flip' : ''} ${
+      style={flip ? { animationDelay: `${flip}ms` } : undefined}
+      className={`${big ? 'h-16' : 'h-11'} rounded-2xl border flex items-stretch overflow-hidden ${flip !== null ? 'slot-flip' : ''} ${
         unclaimed ? 'bg-zinc-900/60 border-white/[0.06]' : `${TEAM[wonBy].soft} ${TEAM[wonBy].border}`
       }`}
     >
@@ -72,7 +72,11 @@ const AnswerSlot: React.FC<{
 };
 
 /** The question and the answer board. */
-export const RoundBoard: React.FC<{ view: PublicState; flipIdx: number | null; big?: boolean }> = ({ view, flipIdx, big }) => {
+export const RoundBoard: React.FC<{ view: PublicState; flip: { idx: number; delay: number; key: number } | null; big?: boolean }> = ({
+  view,
+  flip,
+  big,
+}) => {
   const r = view.round!;
   const twoCols = r.answers.length > 4;
   return (
@@ -85,7 +89,15 @@ export const RoundBoard: React.FC<{ view: PublicState; flipIdx: number | null; b
       </div>
       <ol className={`grid gap-1.5 ${twoCols ? 'sm:grid-cols-2' : ''} ${big && twoCols ? 'grid-cols-2' : ''}`}>
         {r.answers.map((a, i) => (
-          <AnswerSlot key={i} rank={i + 1} answer={a} wonBy={r.wonBy[i]} multiplier={r.multiplier} flip={flipIdx === i} big={big} />
+          <AnswerSlot
+            key={flip?.idx === i ? `${i}-${flip.key}` : i}
+            rank={i + 1}
+            answer={a}
+            wonBy={r.wonBy[i]}
+            multiplier={r.multiplier}
+            flip={flip?.idx === i ? flip.delay : null}
+            big={big}
+          />
         ))}
       </ol>
       {(view.phase === 'play' || view.phase === 'steal') && <Strikes count={r.strikes} big={big} />}

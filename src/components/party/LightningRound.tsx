@@ -130,7 +130,6 @@ const HotSeat: React.FC<{ view: PublicState; meId: string; idx: 0 | 1; act: (a: 
   const [waiting, setWaiting] = useState<{ slot: number; v: number; text: string; pass: boolean } | null>(null);
   const [rejected, setRejected] = useState(false);
   const doneSent = useRef(false);
-  const lastTick = useRef(0);
   const input = useRef<HTMLInputElement>(null);
 
   const entries = l.entries[idx];
@@ -170,14 +169,9 @@ const HotSeat: React.FC<{ view: PublicState; meId: string; idx: 0 | 1; act: (a: 
     return () => clearTimeout(t);
   }, [waiting, act, meId]);
 
-  // Clock: ticks in the last 5 seconds, then hands over.
+  // Clock: hands over when time is up (the room hears the ticks from the TV or the phones).
   useEffect(() => {
     if (!started) return;
-    const s = Math.ceil(left);
-    if (s <= 5 && s > 0 && s !== lastTick.current) {
-      lastTick.current = s;
-      soundFx.playTick();
-    }
     if (left <= 0 && !doneSent.current) {
       doneSent.current = true;
       act({ t: 'ldone', by: meId });

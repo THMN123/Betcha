@@ -113,6 +113,8 @@ export interface Feedback {
   text?: string;
   idx?: number;
   points?: number;
+  /** Host clock time (ms) when it happened: phones play its sound together, from this. */
+  at?: number;
 }
 
 export interface PartyState {
@@ -466,6 +468,8 @@ export function reduce(prev: PartyState, action: Action, ctx: Ctx): PartyState {
   }
   s.v = prev.v + 1;
   if (musicSegment(s.phase) !== musicSegment(prev.phase)) s.musicAt = ctx.now;
+  const lastN = prev.events[prev.events.length - 1]?.n ?? 0;
+  for (const e of s.events) if (e.n > lastN && e.at === undefined) e.at = ctx.now;
   return s;
 }
 

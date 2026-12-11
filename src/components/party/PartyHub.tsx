@@ -77,9 +77,32 @@ export const HowToPlay: React.FC = () => (
   </ol>
 );
 
-/** Start or join a game: name (guests), settings (host), code (joining). */
+/** The game-night name: typed once, remembered on this phone. */
+export const NameField: React.FC<{ value: string; onChange: (v: string) => void; placeholder: string; hint?: string; autoFocus?: boolean }> = ({
+  value,
+  onChange,
+  placeholder,
+  hint,
+  autoFocus,
+}) => (
+  <label className="block">
+    <span className="text-xs font-bold uppercase tracking-wider text-zinc-400">Your name</span>
+    <input
+      value={value}
+      onChange={(e) => onChange(e.target.value)}
+      placeholder={placeholder}
+      autoComplete="nickname"
+      autoFocus={autoFocus}
+      maxLength={24}
+      className="mt-1.5 w-full h-12 px-4 rounded-xl bg-zinc-800 border border-white/10 focus:border-emerald-400/60 outline-none text-white font-semibold placeholder:text-zinc-500"
+    />
+    {hint && <span className="block mt-1 text-xs text-zinc-500">{hint}</span>}
+  </label>
+);
+
+/** Start or join a game: name, settings (host), code (joining). */
 const PartyHub: React.FC = () => {
-  const { hub, closeHub, openHub, hostGame, joinGame, me, guestName, setGuestName, signedIn } = useParty();
+  const { hub, closeHub, openHub, hostGame, joinGame, me, playerName, setPlayerName, profileName, signedIn } = useParty();
   const [settings, setSettings] = useState<Settings>(DEFAULT_SETTINGS);
   const [code, setCode] = useState('');
   const [screen, setScreen] = useState(false);
@@ -92,23 +115,22 @@ const PartyHub: React.FC = () => {
 
   if (!hub) return null;
   const mode = hub.mode;
-  const needName = !signedIn;
-  const nameOk = signedIn || guestName.trim().length > 0;
+  const nameOk = Boolean(me);
   const codeOk = cleanCode(code).length === 5;
 
-  const nameField = needName && (
-    <label className="block">
-      <span className="text-xs font-bold uppercase tracking-wider text-zinc-400">Your name</span>
-      <input
-        value={guestName}
-        onChange={(e) => setGuestName(e.target.value)}
-        placeholder="e.g. Aunt Lindi"
-        autoComplete="nickname"
-        maxLength={24}
-        className="mt-1.5 w-full h-12 px-4 rounded-xl bg-zinc-800 border border-white/10 focus:border-emerald-400/60 outline-none text-white font-semibold"
-      />
-      <span className="block mt-1 text-xs text-zinc-500">No account needed. This is the name everyone sees.</span>
-    </label>
+  const nameField = (
+    <NameField
+      value={playerName}
+      onChange={setPlayerName}
+      placeholder={profileName || 'e.g. Aunt Lindi'}
+      hint={
+        playerName.trim()
+          ? 'Saved on this phone for every game. Change it any time, even during a game (tap your name, or the ⋯ menu).'
+          : signedIn
+            ? `Leave it empty to play as ${profileName || 'your profile name'}. Whatever you type is saved for next time.`
+            : "No account needed. It's saved on this phone, so you only type it once."
+      }
+    />
   );
 
   if (mode === 'menu') {

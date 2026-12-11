@@ -68,6 +68,7 @@ test('a full game: face-off, play, strikes, steal, rounds, lightning round', () 
     game.act({ t: 'start' });
     eq(game.s.phase, 'faceoff');
     eq(game.s.musicAt, game.s.createdAt, 'one stretch of music from the lobby through the rounds');
+    eq(game.s.events.every((e) => typeof e.at === 'number' && e.at > game.s.createdAt), true, 'every event carries the host time it happened');
     let rounds = 0;
     let guard = 0;
     while (game.s.phase !== 'lightning' && game.s.phase !== 'gameOver' && guard++ < 500) {

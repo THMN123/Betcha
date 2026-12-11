@@ -79,6 +79,15 @@ A team survey game for a room full of people, no credits and no account needed. 
 4. **Lightning round**: the winning team picks two players. Player 1 answers 5 questions in 20 seconds while player 2
    looks away; player 2 then gets 25 seconds and must not repeat player 1's answers. 200 points together wins.
 
+**Names:** each person types their name the first time they host or join. The phone remembers it, so the next game
+already has it filled in. Signed-in players start with their profile name and can type a different one for game night.
+To change your name at any time, even in the middle of a game, do either of these:
+
+- Tap your name in the lobby.
+- Open the **⋯** menu and choose **Change my name**.
+
+Everyone sees the new name straight away, and the phone keeps it for next time.
+
 Answers are typed and judged automatically (spelling slips, plurals, synonyms and number words are accepted); the
 host can take back a strike. The host's phone runs the game: other phones send their moves to it over Supabase
 Realtime broadcast (no database tables). If it reloads, it resumes the same game, and players who drop out rejoin
@@ -119,6 +128,24 @@ for Betcha):
   - Every 3 seconds each device checks that it is still on that spot, and slides back into step if it is off by more
     than 30 ms.
   - Bluetooth speakers and headphones add a delay that some phones don't report, so those can sound slightly behind.
+- Game-show sound effects play from the same place as the music: the TV, or every phone in step when there's no TV.
+  All of them are original:
+
+  | When | Sound |
+  | --- | --- |
+  | An answer turns over | a whoosh and a bell ding, timed so the card lands on the ding |
+  | The number one answer | a bigger sparkle and brass hit |
+  | A wrong answer | the buzzer |
+  | A face-off buzz-in | a bright buzz |
+  | A team takes control | a brass bump |
+  | A steal | "dun dun DAAA" and applause |
+  | A round is won | a short fanfare and applause |
+  | Teams are made | a drum build and brass hit |
+  | Lightning round answers | a ding for points, "eh-eh" for none |
+  | The Lightning clock | tick-tock through the last 5 seconds, a horn at time up |
+  | The game is won | the crowd cheering |
+
+  Each phone plays every sound 0.3 s after it happens on the host's phone, at the same moment as the others.
 - The sound switch in the header mutes everything.
 - Browsers start sound only after a tap. Until then the button says **Tap for music** (on a TV, tapping **Full screen** also works).
 
@@ -131,6 +158,8 @@ pip install numpy scipy mido
 python3 scripts/music/showdown.py    # Survey Showdown theme, intro, Lightning loop
 python3 scripts/music/arcade.py      # Snake, 2048, Neon Dodge
 cp scripts/music/out/*.mp3 public/music/
+python3 scripts/music/sfx.py         # Survey Showdown sound effects
+cp scripts/music/out/sfx/*.mp3 public/sfx/
 ```
 
 The Survey Showdown brass, bass and drums are General MIDI instruments (MuseScore's sound font) rendered by

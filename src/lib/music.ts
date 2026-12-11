@@ -32,6 +32,16 @@ const TRACKS: Record<TrackId, Track> = {
 };
 
 const GAIN: Record<MusicLevel, number> = { full: 0.5, play: 0.3, quiet: 0.11 };
+
+/** Survey Showdown sound effects (original stings, buzzers, bells and applause) in public/sfx/. */
+export type EffectId =
+  | 'reveal' | 'top' | 'strike' | 'buzz' | 'dup' | 'control' | 'steal' | 'bank' | 'teams' | 'win'
+  | 'lyes' | 'lzero' | 'timeup' | 'tick' | 'tock';
+export const EFFECTS: EffectId[] = ['reveal', 'top', 'strike', 'buzz', 'dup', 'control', 'steal', 'bank', 'teams', 'win', 'lyes', 'lzero', 'timeup', 'tick', 'tock'];
+const effectUrl = (id: EffectId) => `/sfx/${id}.mp3`;
+const FX_GAIN = 0.85;
+/** An effect that would start more than this late (ms) is dropped rather than played out of place. */
+const FX_MAX_LATE = 1500;
 const PREF_KEY = 'betcha_music';
 /** Synced devices re-align if they drift further than this (seconds). */
 const MAX_DRIFT = 0.03;
@@ -79,6 +89,11 @@ class MusicPlayer {
   private muted = false; // the app-wide sound switch
   private enabled = true; // the person's music setting
   private hidden = false;
+  private fxOn = false; // this device plays the show's sound effects
+  private fxOut: GainNode | null = null;
+  private decoded = new Map<string, AudioBuffer>();
+  /** Recent effects and the clock time (ms) each comes out of the speaker (for tests). */
+  private fxLog: { id: EffectId; at: number }[] = [];
   private token = 0;
   private listeners = new Set<() => void>();
   private snapshot: MusicState;
@@ -102,7 +117,7 @@ class MusicPlayer {
         this.hidden = document.visibilityState === 'hidden';
         if (!this.ctx) return;
         if (this.hidden) this.ctx.suspend().catch(() => undefined);
-        else if (this.playing) this.resume();
+        else this.resume();
       });
       // Synced playback: make sure this device is still in step.
       window.setInterval(() => this.checkSync(), 3000);
@@ -147,8 +162,9 @@ class MusicPlayer {
 
   private resume() {
     const ctx = this.ctx;
-    if (!ctx || this.hidden || !this.want || !this.audible()) return;
-    if (ctx.state !== 'running') ctx.resume().then(() => this.emit(), () => undefined);
+    if (!ctx || this.hidden) return;
+    const needed = (this.want && this.audible()) || (this.fxOn && !this.muted);
+    if (needed && ctx.state !== 'running') ctx.resume().then(() => this.emit(), () => undefined);
   }
 
   /** This device's clock time (ms) at which audio scheduled for audio-clock time `c` comes out of the speaker. */
@@ -171,6 +187,10 @@ class MusicPlayer {
         : fetch(url)
             .then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(String(r.status)))))
             .then((data) => ctx.decodeAudioData(data))
+            .then((buf) => {
+              this.decoded.set(url, buf);
+              return buf;
+            })
             .catch(() => {
               this.buffers.delete(url); // try again next time
               return null;
@@ -185,6 +205,62 @@ class MusicPlayer {
     const t = TRACKS[id];
     void this.load(t.url);
     if (t.intro) void this.load(t.intro.url);
+  }
+
+  // ------------------------------------------------------------- sound effects
+  /** Whether this device plays the show's sound effects (Survey Showdown: the TV, or every phone without one). */
+  setEffectsOn(on: boolean) {
+    this.fxOn = on;
+    if (on) {
+      EFFECTS.forEach((id) => void this.load(effectUrl(id)));
+      this.resume();
+    }
+  }
+
+  /**
+   * Play a sound effect, at this device's clock time `at` (ms) so that phones play it together, or now.
+   * maxLate (ms): drop it if it would start later than this (a clock tick that's already gone by).
+   * Returns a cancel function, which stops it only if it hasn't started yet.
+   */
+  effect(id: EffectId, at?: number, maxLate = FX_MAX_LATE): () => void {
+    if (!this.fxOn || this.muted || this.hidden) return () => undefined;
+    const ctx = this.context();
+    if (!ctx || !this.out) return () => undefined;
+    this.resume();
+    if (!this.fxOut) {
+      this.fxOut = ctx.createGain();
+      this.fxOut.gain.value = FX_GAIN;
+      this.fxOut.connect(this.out);
+    }
+    const url = effectUrl(id);
+    let src: AudioBufferSourceNode | null = null;
+    let startAt = 0;
+    let cancelled = false;
+    const go = (buf: AudioBuffer | null) => {
+      if (!buf || cancelled || ctx.state !== 'running' || this.muted || !this.fxOn) return;
+      const now = ctx.currentTime;
+      const want = at === undefined ? now : now + (at - this.wallAt(now)) / 1000;
+      if (now - want > maxLate / 1000) return; // too late (a reconnect, a sleeping phone, a tick gone by)
+      startAt = Math.max(want, now + 0.005);
+      src = ctx.createBufferSource();
+      src.buffer = buf;
+      src.connect(this.fxOut!);
+      src.start(startAt);
+      this.fxLog = [...this.fxLog.slice(-29), { id, at: Math.round(this.wallAt(startAt)) }];
+    };
+    const ready = this.decoded.get(url);
+    if (ready) go(ready);
+    else void this.load(url).then(go);
+    return () => {
+      cancelled = true;
+      if (src && ctx.currentTime < startAt) {
+        try {
+          src.stop();
+        } catch {
+          /* already stopped */
+        }
+      }
+    };
   }
 
   // ------------------------------------------------------------- controls
@@ -241,6 +317,7 @@ class MusicPlayer {
   /** The app-wide sound switch. */
   setMuted(muted: boolean) {
     this.muted = muted;
+    if (this.fxOut && this.ctx) this.ramp(this.fxOut, muted ? 0 : FX_GAIN, 0.1);
     this.applyAudible();
   }
 
@@ -374,7 +451,18 @@ class MusicPlayer {
       if (c >= p.loopAt) heard = p.lead + mod(p.loopOffset - PRE + (c - p.loopAt), L);
       else if (p.introAt !== null && c >= p.introAt) heard = p.introOffset + (c - p.introAt);
     }
-    return { playing: p?.id ?? null, synced: p?.anchor != null, anchor: p?.anchor ?? null, heard, gain: p?.gain.gain.value ?? 0, ctx: ctx?.state ?? 'none', level: this.level };
+    return {
+      playing: p?.id ?? null,
+      synced: p?.anchor != null,
+      anchor: p?.anchor ?? null,
+      heard,
+      gain: p?.gain.gain.value ?? 0,
+      ctx: ctx?.state ?? 'none',
+      level: this.level,
+      fx: this.fxOn,
+      fxLoaded: EFFECTS.filter((id) => this.decoded.has(effectUrl(id))).length,
+      fxLog: this.fxLog,
+    };
   }
 }
 

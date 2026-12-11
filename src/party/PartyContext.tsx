@@ -27,9 +27,13 @@ interface PartyApi {
   leave: () => void;
   /** Who this phone plays as; null until a guest has typed a name. */
   me: Me | null;
-  guestName: string;
-  setGuestName: (name: string) => void;
-  /** True when this phone is signed in to a Betcha account (its profile name is used). */
+  /** The name typed on this phone for game night, saved for every game after (empty: none yet). */
+  playerName: string;
+  /** Change it, any time: in a game, everyone sees the new name straight away. */
+  setPlayerName: (name: string) => void;
+  /** Signed in: the Betcha profile name, used when no game-night name has been typed. */
+  profileName: string;
+  /** True when this phone is signed in to a Betcha account. */
   signedIn: boolean;
 }
 
@@ -81,18 +85,19 @@ export const PartyProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     return s && Date.now() - s.at < RESUME_MS ? s : null;
   });
   const [hub, setHub] = useState<PartyApi['hub']>(null);
-  const [guestName, setGuestNameState] = useState(() => read<string>(GUEST_NAME_KEY, ''));
+  const [playerName, setPlayerNameState] = useState(() => read<string>(GUEST_NAME_KEY, ''));
 
   const signedIn = isAuthenticated && Boolean(user.id);
+  const profileName = signedIn ? user.displayName || user.handle || '' : '';
   const me = useMemo<Me | null>(() => {
-    if (signedIn) return { id: user.id, name: user.displayName || user.handle || 'Player', avatar: user.avatar || undefined };
-    const name = guestName.trim();
-    return name ? { id: guestId(), name } : null;
-  }, [signedIn, user.id, user.displayName, user.handle, user.avatar, guestName]);
+    const typed = playerName.trim();
+    if (signedIn) return { id: user.id, name: typed || profileName || 'Player', avatar: user.avatar || undefined };
+    return typed ? { id: guestId(), name: typed } : null;
+  }, [signedIn, user.id, user.avatar, profileName, playerName]);
 
-  const setGuestName = useCallback((name: string) => {
+  const setPlayerName = useCallback((name: string) => {
     const clean = name.replace(/\s+/g, ' ').slice(0, 24);
-    setGuestNameState(clean);
+    setPlayerNameState(clean);
     write(GUEST_NAME_KEY, clean.trim() || null);
   }, []);
 
@@ -142,8 +147,8 @@ export const PartyProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   }, []);
 
   const value = useMemo<PartyApi>(
-    () => ({ session, hub, openHub, closeHub, hostGame, joinGame, leave, me, guestName, setGuestName, signedIn }),
-    [session, hub, openHub, closeHub, hostGame, joinGame, leave, me, guestName, setGuestName, signedIn]
+    () => ({ session, hub, openHub, closeHub, hostGame, joinGame, leave, me, playerName, setPlayerName, profileName, signedIn }),
+    [session, hub, openHub, closeHub, hostGame, joinGame, leave, me, playerName, setPlayerName, profileName, signedIn]
   );
   return <PartyContext.Provider value={value}>{children}</PartyContext.Provider>;
 };

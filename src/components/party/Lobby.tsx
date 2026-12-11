@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Share2, Copy, Shuffle, Play, MonitorPlay, UserMinus, ArrowLeftRight, Users } from 'lucide-react';
+import { Share2, Copy, Shuffle, Play, MonitorPlay, UserMinus, ArrowLeftRight, Users, PencilLine } from 'lucide-react';
 import { isOnline, members, type Action, type PublicState, type TeamIdx } from '../../party/engine';
 import { partyInviteUrl } from '../../party/PartyContext';
 import { copyText, nativeShare } from '../../native/bridge';
@@ -16,6 +16,8 @@ interface Props {
   /** The host's clock (for who's online). */
   now: number;
   act: (a: Action) => void;
+  /** Change this player's own name (tap your own name). */
+  onRename?: () => void;
 }
 
 export const InviteCard: React.FC<{ code: string; big?: boolean }> = ({ code, big }) => {
@@ -61,12 +63,31 @@ export const InviteCard: React.FC<{ code: string; big?: boolean }> = ({ code, bi
 };
 
 /** Host-only: remove someone, or move them to the other team. */
-const PlayerMenu: React.FC<{ view: PublicState; id: string | null; onClose: () => void; act: (a: Action) => void }> = ({ view, id, onClose, act }) => {
+const PlayerMenu: React.FC<{ view: PublicState; id: string | null; onClose: () => void; act: (a: Action) => void; meId: string; onRename?: () => void }> = ({
+  view,
+  id,
+  onClose,
+  act,
+  meId,
+  onRename,
+}) => {
   const p = view.players.find((x) => x.id === id);
   return (
     <Sheet open={Boolean(p)} onClose={onClose} title={p?.name} eyebrow="Player" size="sm">
       {p && (
         <div className="grid gap-2">
+          {p.id === meId && onRename && (
+            <button
+              type="button"
+              onClick={() => {
+                onClose();
+                onRename();
+              }}
+              className="h-12 rounded-2xl bg-zinc-800 text-white font-bold flex items-center justify-center gap-2"
+            >
+              <PencilLine className="w-4 h-4" /> Change my name
+            </button>
+          )}
           {p.team !== null && !p.screen && (
             <button
               type="button"
@@ -111,7 +132,12 @@ const PlayerChip: React.FC<{ view: PublicState; id: string; now: number; meId: s
       <span className="min-w-0">
         <span className="block text-sm font-bold text-white truncate max-w-[9rem]">
           {p.name}
-          {p.id === meId && <span className="text-zinc-400 font-semibold"> (you)</span>}
+          {p.id === meId && (
+            <span className="text-zinc-400 font-semibold">
+              {' '}
+              (you){onTap && <PencilLine className="inline w-3 h-3 ml-1 -mt-0.5 text-zinc-500" aria-label="change your name" />}
+            </span>
+          )}
         </span>
         <span className="block text-[11px] text-zinc-500">
           {p.id === view.hostId ? 'Host' : online ? 'Here' : 'Away'}
@@ -121,13 +147,14 @@ const PlayerChip: React.FC<{ view: PublicState; id: string; now: number; meId: s
   );
 };
 
-const Lobby: React.FC<Props> = ({ view, meId, isHost, isScreen, now, act }) => {
+const Lobby: React.FC<Props> = ({ view, meId, isHost, isScreen, now, act, onRename }) => {
   const [menuFor, setMenuFor] = useState<string | null>(null);
   const hostNow = now;
   const players = view.players.filter((p) => !p.screen);
   const screens = view.players.filter((p) => p.screen);
   const me = view.players.find((p) => p.id === meId);
-  const tap = (id: string) => (isHost ? () => setMenuFor(id) : undefined);
+  // The host can manage anyone; everyone can tap their own name to change it.
+  const tap = (id: string) => (isHost ? () => setMenuFor(id) : id === meId && onRename && !isScreen ? onRename : undefined);
 
   if (view.phase === 'lobby') {
     return (
@@ -151,7 +178,7 @@ const Lobby: React.FC<Props> = ({ view, meId, isHost, isScreen, now, act }) => {
         {!isHost && !isScreen && (
           <p className="text-center text-sm text-zinc-400">Waiting for the host to make the teams…</p>
         )}
-        <PlayerMenu view={view} id={menuFor} onClose={() => setMenuFor(null)} act={act} />
+        <PlayerMenu view={view} id={menuFor} onClose={() => setMenuFor(null)} act={act} meId={meId} onRename={onRename} />
       </div>
     );
   }
@@ -199,7 +226,7 @@ const Lobby: React.FC<Props> = ({ view, meId, isHost, isScreen, now, act }) => {
       ) : (
         <p className="text-center text-sm text-zinc-400">Waiting for the host to start…</p>
       )}
-      <PlayerMenu view={view} id={menuFor} onClose={() => setMenuFor(null)} act={act} />
+      <PlayerMenu view={view} id={menuFor} onClose={() => setMenuFor(null)} act={act} meId={meId} onRename={onRename} />
     </div>
   );
 };

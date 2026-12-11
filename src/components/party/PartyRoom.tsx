@@ -1,17 +1,17 @@
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { PublicLightningEntry } from '../../party/engine';
 import confetti from 'canvas-confetti';
-import { X, MoreHorizontal, Wifi, WifiOff, Loader2, RotateCcw, Shuffle, SkipForward, Undo2, Flag, Trophy, Zap, LogOut, Users, Repeat, Maximize, Minimize } from 'lucide-react';
+import { X, MoreHorizontal, Wifi, WifiOff, Loader2, RotateCcw, Shuffle, SkipForward, Undo2, Flag, Trophy, Zap, LogOut, Users, Repeat, Maximize, Minimize, PencilLine } from 'lucide-react';
 import { useParty } from '../../party/PartyContext';
 import { usePartyRoom, type Me } from '../../party/usePartyRoom';
-import { isOnline, type Action, type Feedback, type PublicState, type TeamIdx } from '../../party/engine';
-import { music, useMusic, type MusicLevel, type TrackId } from '../../lib/music';
+import { LIGHTNING_SECONDS, isOnline, type Action, type Feedback, type PublicState, type TeamIdx } from '../../party/engine';
+import { music, useMusic, type EffectId, type MusicLevel, type TrackId } from '../../lib/music';
 import MusicButton from '../ui/MusicButton';
 import { useBackHandler } from '../../native/backButton';
 import { haptics, keepScreenAwake } from '../../native/bridge';
-import { soundFx } from '../../utils/audio';
 import Sheet from '../ui/Sheet';
 import Lobby, { InviteCard, LobbyActions } from './Lobby';
+import { NameField } from './PartyHub';
 import { RoundActions, RoundBoard, Strikes } from './Board';
 import LightningRound, { LightningBoard } from './LightningRound';
 import { GAME_NAME, Scoreboard, TEAM, nameOf, useNow } from './ui';
@@ -24,10 +24,27 @@ interface Flash {
   team?: TeamIdx | null;
 }
 
-function useEvents(view: PublicState | null, meId: string) {
+/** How this device times the show's sounds. */
+interface FxTiming {
+  /** This device plays them (the TV, or every phone when there's no TV). */
+  sound: boolean;
+  /** Phones playing together: host clock time -> this device's clock. null: play on arrival. */
+  toLocal: ((hostMs: number) => number) | null;
+}
+/** Phones play each sound this long after it happened on the host, so every phone has it in time. */
+const FX_LEAD_MS = 300;
+
+/** A card turning over: which answer, and how long to wait so it lands with its ding. */
+export interface Flip {
+  idx: number;
+  delay: number;
+  key: number;
+}
+
+function useEvents(view: PublicState | null, meId: string, timing: FxTiming) {
   const lastN = useRef<number | null>(null);
   const [flash, setFlash] = useState<Flash | null>(null);
-  const [flipIdx, setFlipIdx] = useState<number | null>(null);
+  const [flip, setFlip] = useState<Flip | null>(null);
   const [rejectN, setRejectN] = useState(0);
 
   useEffect(() => {
@@ -40,7 +57,13 @@ function useEvents(view: PublicState | null, meId: string) {
     }
     const fresh = events.filter((e) => e.n > (lastN.current ?? 0));
     lastN.current = newest;
-    for (const e of fresh) play(e);
+    // Sounds that happen together follow one another (a ding, then the fanfare) instead of piling up.
+    const kinds = new Set(fresh.map((e) => e.kind));
+    let gap = 0;
+    for (const e of fresh) {
+      const base = timing.toLocal && e.at !== undefined ? timing.toLocal(e.at) + FX_LEAD_MS : Date.now();
+      gap += play(e, base + gap, kinds);
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [view?.v, view?.createdAt]);
 
@@ -50,56 +73,84 @@ function useEvents(view: PublicState | null, meId: string) {
     setTimeout(() => setFlash((cur) => (cur?.key === key ? null : cur)), ms);
   }
 
-  function play(e: Feedback) {
+  /** Plays one event at this device's clock time `when`; returns how long (ms) before the next sound may start. */
+  function play(e: Feedback, when: number, kinds: Set<Feedback['kind']>): number {
     const who = view ? nameOf(view, e.by) : '';
+    const delay = Math.max(0, Math.round(when - Date.now()));
+    const sfx = (id: EffectId) => {
+      if (timing.sound) music.effect(id, when);
+    };
+    // The pop-ups and buzz in the hand land with the sound.
+    const later = (fn: () => void) => (delay ? window.setTimeout(fn, delay) : fn());
+    const turn = () => e.idx !== undefined && setFlip({ idx: e.idx, delay, key: e.n });
     switch (e.kind) {
-      case 'reveal':
-        soundFx.playReveal();
-        haptics.notify('success');
-        setFlipIdx(e.idx ?? null);
-        show({ kind: 'reveal', text: `+${e.points}`, team: e.team }, 1100);
-        break;
+      case 'reveal': {
+        const top = e.idx === 0;
+        sfx(top ? 'top' : 'reveal');
+        turn();
+        later(() => {
+          haptics.notify('success');
+          show({ kind: 'reveal', text: top ? `#1 answer! +${e.points}` : `+${e.points}`, team: e.team }, 1100);
+        });
+        return top ? 900 : 550;
+      }
       case 'steal':
-        soundFx.playFanfare();
-        haptics.notify('success');
-        setFlipIdx(e.idx ?? null);
-        show({ kind: 'steal', text: 'Stolen!', team: e.team }, 1600);
-        break;
+        sfx('steal');
+        turn();
+        later(() => {
+          haptics.notify('success');
+          show({ kind: 'steal', text: 'Stolen!', team: e.team }, 1600);
+        });
+        return 1500;
       case 'strike':
-        soundFx.playStrike();
-        haptics.notify('error');
-        show({ kind: 'strike', text: e.text ? `"${e.text}"` : '' }, 1300);
-        break;
+        sfx('strike');
+        later(() => {
+          haptics.notify('error');
+          show({ kind: 'strike', text: e.text ? `"${e.text}"` : '' }, 1300);
+        });
+        return 850;
       case 'dup':
-        soundFx.playClick();
-        haptics.notify('warning');
-        show({ kind: 'dup', text: `"${e.text}" is already on the board` }, 1600);
-        break;
+        sfx('dup');
+        later(() => {
+          haptics.notify('warning');
+          show({ kind: 'dup', text: `"${e.text}" is already on the board` }, 1600);
+        });
+        return 400;
       case 'buzz':
-        soundFx.playBuzzIn();
-        haptics.tap('medium');
-        show({ kind: 'buzz', text: `${who} buzzed in!`, team: e.team }, 1200);
-        break;
+        sfx('buzz');
+        later(() => {
+          haptics.tap('medium');
+          show({ kind: 'buzz', text: `${who} buzzed in!`, team: e.team }, 1200);
+        });
+        return 400;
+      case 'control':
+        sfx('control');
+        return 600;
       case 'roundWin':
+        // A steal or the end of the game has its own crowd.
+        if (!kinds.has('steal') && !kinds.has('win')) sfx('bank');
+        return 0;
       case 'teams':
-        soundFx.playFanfare();
-        break;
+        sfx('teams');
+        return 0;
       case 'lreveal':
-        if ((e.points ?? 0) > 0) soundFx.playReveal();
-        else soundFx.playStrike();
-        break;
+        sfx((e.points ?? 0) > 0 ? 'lyes' : 'lzero');
+        return 500;
       case 'lreject':
         if (e.by === meId) setRejectN((n) => n + 1);
-        break;
+        return 0;
       case 'win':
-        soundFx.playWinFanfare();
-        haptics.notify('success');
-        confetti({ particleCount: 140, spread: 80, origin: { y: 0.3 }, colors: ['#fbbf24', '#38bdf8', '#34d399', '#f472b6'] });
-        break;
+        sfx('win');
+        later(() => {
+          haptics.notify('success');
+          confetti({ particleCount: 140, spread: 80, origin: { y: 0.3 }, colors: ['#fbbf24', '#38bdf8', '#34d399', '#f472b6'] });
+        });
+        return 0;
     }
+    return 0;
   }
 
-  return { flash, flipIdx, rejectN };
+  return { flash, flip, rejectN };
 }
 
 const FlashLayer: React.FC<{ flash: Flash | null }> = ({ flash }) => {
@@ -181,12 +232,13 @@ const GameOver: React.FC<{ view: PublicState; isHost: boolean; act: (a: Action) 
 };
 
 /** Host tools: fix things on the fly. */
-const HostMenu: React.FC<{ open: boolean; onClose: () => void; view: PublicState; act: (a: Action) => void; onEnd: () => void }> = ({
+const HostMenu: React.FC<{ open: boolean; onClose: () => void; view: PublicState; act: (a: Action) => void; onEnd: () => void; onRename: () => void }> = ({
   open,
   onClose,
   view,
   act,
   onEnd,
+  onRename,
 }) => {
   const [invite, setInvite] = useState(false);
   const p = view.phase;
@@ -210,6 +262,7 @@ const HostMenu: React.FC<{ open: boolean; onClose: () => void; view: PublicState
     <>
       <Sheet open={open} onClose={onClose} eyebrow="Host" title="Game controls" size="sm">
         <div className="grid gap-2">
+          {item('Change my name', PencilLine, onRename, 'Everyone sees the new name straight away')}
           {item('Invite more people', Users, () => setInvite(true), 'Show the code and QR')}
           {p === 'faceoff' && item('Next two players', SkipForward, () => act({ t: 'skipPair' }), "If someone at the buzzer isn't here")}
           {['faceoff', 'decide', 'play', 'steal'].includes(p) && item('New question', RotateCcw, () => act({ t: 'newQuestion' }), 'Replay this round with another question')}
@@ -220,6 +273,91 @@ const HostMenu: React.FC<{ open: boolean; onClose: () => void; view: PublicState
       </Sheet>
       <Sheet open={invite} onClose={() => setInvite(false)} title="Invite more people" size="sm">
         <InviteCard code={view.code} />
+      </Sheet>
+    </>
+  );
+};
+
+/** Change your name, any time (the lobby, mid-game, game over). Saved on this phone for next time. */
+const RenameSheet: React.FC<{ open: boolean; onClose: () => void }> = ({ open, onClose }) => {
+  const { me, setPlayerName, profileName, signedIn } = useParty();
+  const [draft, setDraft] = useState('');
+  useEffect(() => {
+    if (open) setDraft(me?.name ?? '');
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open]);
+  const ok = draft.trim().length > 0 || signedIn;
+  const save = () => {
+    if (!ok) return;
+    setPlayerName(draft);
+    onClose();
+  };
+  return (
+    <Sheet
+      open={open}
+      onClose={onClose}
+      title="Change your name"
+      size="sm"
+      footer={
+        <button type="button" disabled={!ok} onClick={save} className="w-full py-3.5 rounded-2xl bg-emerald-400 text-zinc-950 font-black text-base disabled:opacity-40">
+          Save
+        </button>
+      }
+    >
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          save();
+        }}
+      >
+        <NameField
+          value={draft}
+          onChange={setDraft}
+          placeholder={profileName || 'e.g. Aunt Lindi'}
+          hint="Everyone in the game sees the new name straight away, and this phone keeps it for your next games."
+          autoFocus
+        />
+      </form>
+    </Sheet>
+  );
+};
+
+/** Players' menu: change your name, invite people, leave. */
+const PlayerMenu: React.FC<{ open: boolean; onClose: () => void; code: string; onRename: () => void; onLeave: () => void }> = ({
+  open,
+  onClose,
+  code,
+  onRename,
+  onLeave,
+}) => {
+  const [invite, setInvite] = useState(false);
+  const item = (label: string, Icon: React.FC<{ className?: string }>, onClick: () => void, hint?: string, danger?: boolean) => (
+    <button
+      type="button"
+      onClick={() => {
+        onClose();
+        onClick();
+      }}
+      className={`w-full flex items-center gap-3 rounded-2xl px-4 py-3 text-left ${danger ? 'bg-rose-500/10 text-rose-300' : 'bg-zinc-800/70 text-white'}`}
+    >
+      <Icon className="w-5 h-5 shrink-0" />
+      <span>
+        <span className="block font-bold">{label}</span>
+        {hint && <span className="block text-xs text-zinc-400">{hint}</span>}
+      </span>
+    </button>
+  );
+  return (
+    <>
+      <Sheet open={open} onClose={onClose} title="Menu" size="sm">
+        <div className="grid gap-2">
+          {item('Change my name', PencilLine, onRename, 'Everyone sees the new name straight away')}
+          {item('Invite more people', Users, () => setInvite(true), 'Show the code and QR')}
+          {item('Leave the game', LogOut, onLeave, undefined, true)}
+        </div>
+      </Sheet>
+      <Sheet open={invite} onClose={() => setInvite(false)} title="Invite more people" size="sm">
+        <InviteCard code={code} />
       </Sheet>
     </>
   );
@@ -236,9 +374,30 @@ const RoomInner: React.FC<{ me: Me; code: string; isHost: boolean; screen?: bool
   const { view, status, act, clockOffset, syncOffset, endForEveryone } = usePartyRoom({ code, me, isHost, settings, screen });
   const now = useNow(250);
   const hostNow = now - (isHost ? 0 : clockOffset);
-  const { flash, flipIdx, rejectN } = useEvents(view, me.id);
   const [menu, setMenu] = useState(false);
+  const [renaming, setRenaming] = useState(false);
   const isScreen = Boolean(screen);
+  // The show's sounds come from the same place as the music: the TV, or every phone (in step) without one.
+  const tvConnected = !!view?.players.some((p) => p.screen && isOnline(p, hostNow));
+  const soundDevice = isScreen || !tvConnected;
+  // This device's clock minus the host's (rounded so tiny refinements don't reschedule anything).
+  const lead = isHost ? 0 : Math.round((syncOffset ?? clockOffset) / 10) * 10;
+  const toLocal = useMemo(() => (tvConnected ? null : (h: number) => h + lead), [tvConnected, lead]);
+  const { flash, flip, rejectN } = useEvents(view, me.id, { sound: soundDevice, toLocal });
+  useEffect(() => {
+    music.setEffectsOn(soundDevice);
+    return () => music.setEffectsOn(false);
+  }, [soundDevice]);
+  // Lightning round clock: tick-tock through the last five seconds, then a horn if time runs out.
+  const lStage = view?.lightning?.stage;
+  const lStarted = view?.lightning?.startedAt ?? null;
+  useEffect(() => {
+    if (!soundDevice || (lStage !== 'p1' && lStage !== 'p2') || lStarted === null) return;
+    const end = lStarted + LIGHTNING_SECONDS[lStage === 'p2' ? 1 : 0] * 1000 + lead;
+    const cancels = [5, 4, 3, 2, 1].map((k) => music.effect(k % 2 ? 'tick' : 'tock', end - k * 1000, 80));
+    cancels.push(music.effect('timeup', end, 80));
+    return () => cancels.forEach((c) => c());
+  }, [soundDevice, lStage, lStarted, lead]);
   const tv = useFitScale(isScreen);
   const myTeam = useMemo(() => view?.players.find((p) => p.id === me.id)?.team ?? null, [view, me.id]);
 
@@ -266,8 +425,7 @@ const RoomInner: React.FC<{ me: Me; code: string; isHost: boolean; screen?: bool
   // the song from the host's clock). Like the real show, once a TV is connected only the TV plays.
   // Anyone can switch it on or off for their own device.
   const musicSt = useMusic();
-  const tvConnected = !!view?.players.some((p) => p.screen && isOnline(p, hostNow));
-  const musicDevice = isScreen || !tvConnected;
+  const musicDevice = soundDevice;
   // When this stretch of music started, on this device's clock (host time + this clock's lead).
   const musicAnchor = view ? (view.musicAt ?? view.createdAt) + (isHost ? 0 : syncOffset ?? clockOffset) : null;
   const [musicChoice, setMusicChoice] = useState<boolean | null>(null);
@@ -275,7 +433,6 @@ const RoomInner: React.FC<{ me: Me; code: string; isHost: boolean; screen?: bool
   useEffect(() => setMusicChoice(null), [tvConnected]);
   const musicOn = (musicChoice ?? musicDevice) && musicSt.enabled;
   const phase = status === 'closed' || !view ? null : view.phase;
-  const lStage = view?.lightning?.stage;
   const track: TrackId | null = !phase ? null : phase === 'lightning' ? 'lightning' : 'showdown';
   const level: MusicLevel =
     phase === 'lightning'
@@ -334,7 +491,7 @@ const RoomInner: React.FC<{ me: Me; code: string; isHost: boolean; screen?: bool
       </div>
     );
   } else if (view.phase === 'lobby' || view.phase === 'teams') {
-    body = <Lobby view={view} meId={me.id} isHost={isHost} isScreen={isScreen} now={hostNow} act={act} />;
+    body = <Lobby view={view} meId={me.id} isHost={isHost} isScreen={isScreen} now={hostNow} act={act} onRename={() => setRenaming(true)} />;
     if (isHost) footer = <LobbyActions view={view} act={act} />;
   } else if (view.phase === 'lightning') {
     body = (
@@ -343,8 +500,8 @@ const RoomInner: React.FC<{ me: Me; code: string; isHost: boolean; screen?: bool
   } else if (view.phase === 'gameOver') {
     body = <GameOver view={view} isHost={isHost} act={act} onEnd={endGame} onLeave={() => leave()} />;
   } else if (view.round) {
-    body = <RoundBoard view={view} flipIdx={flipIdx} big={isScreen} />;
-    if (!isScreen) footer = <RoundActions view={view} meId={me.id} myTeam={myTeam} isHost={isHost} isScreen={isScreen} act={act} flipIdx={flipIdx} />;
+    body = <RoundBoard view={view} flip={flip} big={isScreen} />;
+    if (!isScreen) footer = <RoundActions view={view} meId={me.id} myTeam={myTeam} isHost={isHost} isScreen={isScreen} act={act} />;
   }
 
   const showScores = view && view.phase !== 'lobby' && view.phase !== 'teams' && status !== 'closed';
@@ -373,8 +530,13 @@ const RoomInner: React.FC<{ me: Me; code: string; isHost: boolean; screen?: bool
           </span>
           <MusicButton on={musicOn} onToggle={toggleMusic} />
           {isScreen && <FullScreenButton />}
-          {isHost && view && (
-            <button type="button" onClick={() => setMenu(true)} aria-label="Game controls" className="w-10 h-10 -mr-2 rounded-full hover:bg-white/10 flex items-center justify-center">
+          {!isScreen && view && (
+            <button
+              type="button"
+              onClick={() => setMenu(true)}
+              aria-label={isHost ? 'Game controls' : 'Menu'}
+              className="w-10 h-10 -mr-2 rounded-full hover:bg-white/10 flex items-center justify-center"
+            >
               <MoreHorizontal className="w-6 h-6" />
             </button>
           )}
@@ -414,7 +576,11 @@ const RoomInner: React.FC<{ me: Me; code: string; isHost: boolean; screen?: bool
       )}
 
       <FlashLayer flash={flash} />
-      {isHost && view && <HostMenu open={menu} onClose={() => setMenu(false)} view={view} act={act} onEnd={endGame} />}
+      {isHost && view && <HostMenu open={menu} onClose={() => setMenu(false)} view={view} act={act} onEnd={endGame} onRename={() => setRenaming(true)} />}
+      {!isHost && !isScreen && view && (
+        <PlayerMenu open={menu} onClose={() => setMenu(false)} code={view.code} onRename={() => setRenaming(true)} onLeave={exit} />
+      )}
+      {!isScreen && <RenameSheet open={renaming} onClose={() => setRenaming(false)} />}
     </div>
   );
 };
