@@ -5,7 +5,7 @@ import SnakeGame from '../games/SnakeGame';
 import Puzzle2048Game from '../games/Puzzle2048Game';
 import NeonDodgeGame from '../games/NeonDodgeGame';
 import { GAMES_LIST } from '../../data/initialData';
-import { randomSeed } from '../games/GameShell';
+import { ArenaSlots, randomSeed, type ArenaSlotsValue } from '../games/GameShell';
 import type { RunResult } from '../../hooks/useGameRun';
 import GameErrorBoundary from '../common/GameErrorBoundary';
 import MatchSummaryOverlay from './MatchSummaryOverlay';
@@ -267,6 +267,15 @@ const PlayArenaModal: React.FC = () => {
     </div>
   );
 
+  // In a match, the live race goes above the board (phones) or beside it (wide screens).
+  const slots: ArenaSlotsValue =
+    liveMatch && !isPractice
+      ? {
+          top: <LiveScoreboard room={liveMatch} live={live} scoreLabel={scoreLabel} />,
+          side: <LiveScoreboard room={liveMatch} live={live} scoreLabel={scoreLabel} variant="list" />,
+        }
+      : {};
+
   return (
     <div className="play-arena-modal fixed inset-0 z-50 bg-zinc-950 flex flex-col h-[100dvh] w-screen overflow-hidden select-none animate-in">
       {/* The game's color, glowing behind everything */}
@@ -298,7 +307,7 @@ const PlayArenaModal: React.FC = () => {
             type="button"
             onClick={() => setActiveTab('leaderboard')}
             aria-label="Standings"
-            className="lg:invisible w-10 h-10 shrink-0 rounded-full bg-white/[0.07] hover:bg-white/[0.12] text-zinc-200 flex items-center justify-center"
+            className="w-10 h-10 shrink-0 rounded-full bg-white/[0.07] hover:bg-white/[0.12] text-zinc-200 flex items-center justify-center"
           >
             <Trophy className="w-5 h-5" />
           </button>
@@ -307,36 +316,38 @@ const PlayArenaModal: React.FC = () => {
         )}
       </div>
 
-      {/* Game + (large screens) standings */}
-      <div className="relative flex-1 w-full overflow-y-auto overflow-x-hidden px-4 pb-[max(1rem,env(safe-area-inset-bottom))] flex flex-col lg:flex-row items-center lg:items-start justify-start lg:justify-center gap-6 lg:gap-10 max-w-6xl mx-auto">
-        <div
-          className="w-full max-w-sm flex flex-col items-center lg:pt-4"
-          // Size the board to the screen height so the controls are always visible without scrolling.
-          style={{ maxWidth: `min(24rem, calc((100dvh - ${(gameId === 'neondodge' ? 270 : 330) + (isPractice ? 0 : 76)}px) / ${gameId === 'neondodge' ? 1.36 : 1}))` }}
-        >
-          {liveMatch && !isPractice && <LiveScoreboard room={liveMatch} live={live} scoreLabel={scoreLabel} />}
-          {interrupted && !resumable && (
-            <div className="w-full p-5 rounded-2xl bg-zinc-900/80 border border-amber-300/25 text-center">
-              {savedRun ? (
-                <>
-                  <p className="text-sm font-bold text-amber-300 mb-1">Your run was cut off</p>
-                  <p className="text-xs text-zinc-400">
-                    There isn't enough time left in the match to finish it, so the moves you made are submitted for scoring
-                    as soon as the game timer runs out. You don't need to keep this open.
-                  </p>
-                </>
-              ) : (
-                <>
-                  <p className="text-sm font-bold text-amber-300 mb-1">Your run is on another device</p>
-                  <p className="text-xs text-zinc-400">
-                    You started this run in another browser or on another device. Finish it there. Each player gets one
-                    run, and if it isn't finished in time it counts as 0.
-                  </p>
-                </>
+      {/* The game fills everything under the top bar; its layout adapts to the screen. */}
+      <div className="relative flex-1 min-h-0 w-full">
+        {!showGame && (
+          <div className="absolute inset-0 overflow-y-auto px-4 pt-2 pb-[max(1rem,env(safe-area-inset-bottom))]">
+            <div className="w-full max-w-md mx-auto">
+              {liveMatch && !isPractice && <LiveScoreboard room={liveMatch} live={live} scoreLabel={scoreLabel} />}
+              {interrupted && !resumable && (
+                <div className="w-full p-5 rounded-2xl bg-zinc-900/80 border border-amber-300/25 text-center">
+                  {savedRun ? (
+                    <>
+                      <p className="text-sm font-bold text-amber-300 mb-1">Your run was cut off</p>
+                      <p className="text-xs text-zinc-400">
+                        There isn't enough time left in the match to finish it, so the moves you made are submitted for scoring
+                        as soon as the game timer runs out. You don't need to keep this open.
+                      </p>
+                    </>
+                  ) : (
+                    <>
+                      <p className="text-sm font-bold text-amber-300 mb-1">Your run is on another device</p>
+                      <p className="text-xs text-zinc-400">
+                        You started this run in another browser or on another device. Finish it there. Each player gets one
+                        run, and if it isn't finished in time it counts as 0.
+                      </p>
+                    </>
+                  )}
+                </div>
               )}
             </div>
-          )}
-          {showGame && (
+          </div>
+        )}
+        {showGame && (
+          <ArenaSlots.Provider value={slots}>
             <GameErrorBoundary onReset={exitArena}>
               {gameId === 'snake' && (
                 <SnakeGame {...liveProps} timeLimitSeconds={liveMatch?.durationSeconds || 60} onFinish={handleFinish} getSeed={getSeed} isPractice={isPractice} />
@@ -348,19 +359,7 @@ const PlayArenaModal: React.FC = () => {
                 <NeonDodgeGame {...liveProps} timeLimitSeconds={liveMatch?.durationSeconds || 45} onFinish={handleFinish} getSeed={getSeed} isPractice={isPractice} />
               )}
             </GameErrorBoundary>
-          )}
-        </div>
-
-        {liveMatch && !isPractice && (
-          <aside className="hidden lg:block w-full max-w-sm mt-4 rounded-3xl bg-zinc-900/70 border border-white/[0.07] p-4 backdrop-blur">
-            <div className="flex items-center justify-between mb-3">
-              <h4 className="text-sm font-extrabold text-white flex items-center gap-2">
-                <Trophy className="w-4 h-4 text-amber-300" /> Standings
-              </h4>
-              <span className="text-xs text-zinc-500">{cr(liveMatch.netPrizePool)} prize</span>
-            </div>
-            {standings}
-          </aside>
+          </ArenaSlots.Provider>
         )}
 
         {/* End of Match Summary Overlay */}

@@ -23,13 +23,12 @@ export function useCanvasLoop(logicalWidth: number, logicalHeight: number, draw:
   drawRef.current = draw;
 
   useEffect(() => {
-    const canvas = canvasRef.current;
-    if (!canvas) return;
-    const ctx = canvas.getContext('2d', { alpha: false });
-    if (!ctx) return;
+    let canvas: HTMLCanvasElement | null = null;
+    let ctx: CanvasRenderingContext2D | null = null;
     let scale = 1;
 
     const resize = () => {
+      if (!canvas) return;
       // 2x is visually sharp on phones; higher densities cost a lot of fill-rate for little gain.
       const dpr = Math.min(window.devicePixelRatio || 1, 2);
       const cssWidth = canvas.clientWidth || logicalWidth;
@@ -37,13 +36,26 @@ export function useCanvasLoop(logicalWidth: number, logicalHeight: number, draw:
       canvas.width = Math.round(logicalWidth * scale);
       canvas.height = Math.round(logicalHeight * scale);
     };
-    resize();
     const ro = new ResizeObserver(resize);
-    ro.observe(canvas);
+    // (Re)attach to the current canvas: it can be replaced if the layout re-creates it.
+    const bind = () => {
+      const el = canvasRef.current;
+      if (el === canvas) return;
+      if (canvas) ro.unobserve(canvas);
+      canvas = el;
+      ctx = el ? el.getContext('2d', { alpha: false }) : null;
+      if (el) {
+        resize();
+        ro.observe(el);
+      }
+    };
+    bind();
 
     let raf = 0;
     const loop = (now: number) => {
       raf = requestAnimationFrame(loop);
+      bind();
+      if (!ctx) return;
       ctx.setTransform(scale, 0, 0, scale, 0, 0);
       drawRef.current(ctx, now);
     };

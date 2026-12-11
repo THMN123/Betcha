@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { createContext, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { LiveFeed } from '../../hooks/useLiveMatch';
 import { Play, RotateCcw, Loader2, Trophy, LogOut, ShieldCheck, Sparkles, ArrowUp, ArrowDown, ArrowLeft, ArrowRight } from 'lucide-react';
 import type { RunHud, RunResult } from '../../hooks/useGameRun';
@@ -104,21 +104,21 @@ export const GameHud: React.FC<{
     <div className="w-full mb-3">
       <div className="flex items-end justify-between gap-3 px-1">
         <div className="min-w-0">
-          <div className="text-[11px] font-semibold uppercase tracking-[0.14em] text-zinc-400">{label}</div>
-          <div className="text-4xl font-extrabold tabular-nums leading-none mt-1" style={{ color: accent.glow, textShadow: `0 0 24px ${accent.glow}55` }}>
+          <div className="text-[11px] roomy:text-xs font-semibold uppercase tracking-[0.14em] text-zinc-400">{label}</div>
+          <div className="text-4xl roomy:text-5xl font-extrabold tabular-nums leading-none mt-1" style={{ color: accent.glow, textShadow: `0 0 24px ${accent.glow}55` }}>
             {formatScore ? formatScore(hud.score) : hud.score.toLocaleString()}
           </div>
         </div>
         {extra}
         <div className="text-right">
-          <div className="text-[11px] font-semibold uppercase tracking-[0.14em] text-zinc-400">{survivalMode ? 'Best' : 'Time'}</div>
-          <div className={`text-2xl font-extrabold tabular-nums leading-none mt-1 ${urgent ? 'text-rose-400 animate-pulse' : 'text-white'}`}>
+          <div className="text-[11px] roomy:text-xs font-semibold uppercase tracking-[0.14em] text-zinc-400">{survivalMode ? 'Best' : 'Time'}</div>
+          <div className={`text-2xl roomy:text-3xl font-extrabold tabular-nums leading-none mt-1 ${urgent ? 'text-rose-400 animate-pulse' : 'text-white'}`}>
             {survivalMode ? (best > 0 ? (formatScore ? formatScore(best) : best.toLocaleString()) : '–') : `${hud.secondsLeft}s`}
           </div>
         </div>
       </div>
       {!survivalMode && (
-        <div className="mt-3 h-1.5 rounded-full bg-white/[0.07] overflow-hidden" aria-hidden="true">
+        <div className="mt-3 h-1.5 roomy:h-2 rounded-full bg-white/[0.07] overflow-hidden" aria-hidden="true">
           <div
             className="h-full rounded-full transition-[width] duration-1000 ease-linear"
             style={{ width: `${left * 100}%`, background: urgent ? '#fb7185' : accent.glow, boxShadow: `0 0 12px ${urgent ? '#fb7185' : accent.glow}` }}
@@ -136,8 +136,8 @@ export const GameOverlays: React.FC<{
   hud: RunHud;
   gameId: GameId;
   howTo: string;
-  /** Short control hints, e.g. ['Swipe', 'Arrow keys']. */
-  controls: string[];
+  /** Short control hints for touch screens and for keyboards; each device sees the ones it can use. */
+  controls: { touch: string[]; keys: string[] };
   isPractice: boolean;
   timeLimitSeconds: number;
   getSeed: () => Promise<number | null>;
@@ -148,6 +148,8 @@ export const GameOverlays: React.FC<{
   formatScore?: (n: number) => string;
 }> = ({ hud, gameId, howTo, controls, isPractice, getSeed, start, autoStartAt, resumeFrom, resume, formatScore }) => {
   const { exitArena } = useApp();
+  const input = useInputMode();
+  const chips = [...(input.touch ? controls.touch : []), ...(input.keys ? controls.keys : [])];
   const game = GAMES_LIST.find((g) => g.id === gameId)!;
   const accent = GAME_ACCENT[gameId];
   const fmt = formatScore ?? ((n: number) => n.toLocaleString());
@@ -224,7 +226,7 @@ export const GameOverlays: React.FC<{
         <p className="text-xs font-semibold uppercase tracking-[0.2em] text-zinc-300 mb-4">
           {resumeFrom ? 'Picking up where you stopped' : 'Everyone starts together'}
         </p>
-        <div className="relative w-36 h-36 flex items-center justify-center">
+        <div className="relative w-36 h-36 @2xl:w-56 @2xl:h-56 flex items-center justify-center">
           <svg viewBox="0 0 100 100" className="absolute inset-0 -rotate-90" aria-hidden="true">
             <circle cx="50" cy="50" r="45" fill="none" stroke="rgba(255,255,255,0.08)" strokeWidth="5" />
             <circle
@@ -242,7 +244,7 @@ export const GameOverlays: React.FC<{
               style={{ filter: `drop-shadow(0 0 6px ${accent.glow})` }}
             />
           </svg>
-          <span key={`n${secs}`} className="text-6xl font-extrabold tabular-nums text-white animate-countdown">
+          <span key={`n${secs}`} className="text-6xl @2xl:text-8xl font-extrabold tabular-nums text-white animate-countdown">
             {secs > 0 ? secs : 'GO'}
           </span>
         </div>
@@ -272,15 +274,16 @@ export const GameOverlays: React.FC<{
       <div className="absolute inset-0 z-10 overflow-hidden">
         <GameCover gameId={gameId} className="absolute inset-0 opacity-60" />
         <div className="absolute inset-0 bg-gradient-to-t from-zinc-950 via-zinc-950/85 to-zinc-950/30" />
-        <div className="relative h-full flex flex-col justify-end p-5 sm:p-6">
-          <div className="text-[11px] font-bold uppercase tracking-[0.18em]" style={{ color: accent.glow }}>
+        <div className="relative h-full flex flex-col p-5 sm:p-6 @xl:p-9 @3xl:p-12">
+          <div className="mt-auto max-h-full w-full max-w-xl overflow-y-auto no-scrollbar">
+          <div className="text-[11px] @xl:text-xs font-bold uppercase tracking-[0.18em]" style={{ color: accent.glow }}>
             {isPractice ? 'Practice' : 'Match run'}
           </div>
-          <h3 className="text-3xl font-extrabold text-white tracking-tight leading-tight">{game.title}</h3>
-          <p className="text-sm text-zinc-300 mt-1.5 leading-relaxed">{howTo}</p>
+          <h3 className="text-3xl @xl:text-4xl @3xl:text-5xl font-extrabold text-white tracking-tight leading-tight">{game.title}</h3>
+          <p className="text-sm @xl:text-base @3xl:text-lg text-zinc-300 mt-1.5 leading-relaxed">{howTo}</p>
           <div className="flex flex-wrap gap-1.5 mt-3">
-            {controls.map((c) => (
-              <span key={c} className="px-2.5 py-1 rounded-full bg-white/10 backdrop-blur text-xs font-semibold text-zinc-100">
+            {chips.map((c) => (
+              <span key={c} className="px-2.5 py-1 rounded-full bg-white/10 backdrop-blur text-xs @2xl:text-sm font-semibold text-zinc-100">
                 {c}
               </span>
             ))}
@@ -301,6 +304,7 @@ export const GameOverlays: React.FC<{
             {starting ? <Loader2 className="w-5 h-5 animate-spin" /> : <Play className="w-5 h-5 fill-current" />}
             {starting ? 'Starting...' : isPractice ? 'Start' : 'Start my run'}
           </button>
+          </div>
         </div>
       </div>
     );
@@ -311,7 +315,7 @@ export const GameOverlays: React.FC<{
     return (
       <div className="absolute inset-0 z-10 bg-zinc-950/85 backdrop-blur-md flex flex-col items-center justify-center p-6 text-center animate-in">
         <div className="text-xs font-semibold uppercase tracking-[0.2em] text-zinc-400">{hud.secondsLeft === 0 ? "Time's up" : 'Game over'}</div>
-        <div className="mt-2 text-6xl font-extrabold tabular-nums text-white" style={{ textShadow: `0 0 40px ${accent.glow}80` }}>
+        <div className="mt-2 text-6xl @xl:text-7xl @3xl:text-8xl font-extrabold tabular-nums text-white" style={{ textShadow: `0 0 40px ${accent.glow}80` }}>
           {fmt(shown)}
         </div>
         <div className="mt-1 text-sm text-zinc-400">{formatScore ? 'survived' : 'points'}</div>
@@ -368,10 +372,10 @@ export const DPad: React.FC<{ disabled: boolean; onDir: (d: Dir) => void }> = ({
         haptic();
         onDir(d);
       }}
-      className={`pad w-[68px] h-14 ${area}`}
+      className={`pad w-[68px] h-14 roomy:w-20 roomy:h-16 ${area}`}
       style={{ touchAction: 'none' }}
     >
-      <Icon className="w-6 h-6" />
+      <Icon className="w-6 h-6 roomy:w-7 roomy:h-7" />
     </button>
   );
   return (
@@ -395,10 +399,227 @@ export const Board: React.FC<{ gameId: GameId; className?: string; children: Rea
   return (
     <div
       {...rest}
-      className={`relative w-full rounded-3xl overflow-hidden touch-none select-none border border-white/10 ${className}`}
+      className={`@container relative w-full rounded-3xl overflow-hidden touch-none select-none border border-white/10 ${className}`}
       style={{ boxShadow: `0 0 0 1px ${a.glow}22, 0 24px 60px -20px ${a.glow}55` }}
     >
       {children}
+    </div>
+  );
+};
+
+// ---------------------------------------------------------------------------
+// Adaptive layout: the board fills the screen on every device
+// ---------------------------------------------------------------------------
+
+/** What the arena shows with a game in a match: a race strip above the board (stacked) or a list beside it (wide). */
+export interface ArenaSlotsValue {
+  top?: React.ReactNode;
+  side?: React.ReactNode;
+}
+export const ArenaSlots = createContext<ArenaSlotsValue>({});
+
+/** Size of an element, kept current. Keeps the last size while the element is swapped. */
+function useElementSize(el: HTMLElement | null): { w: number; h: number } {
+  const [size, setSize] = useState({ w: 0, h: 0 });
+  useLayoutEffect(() => {
+    if (!el) return;
+    const read = () => setSize((s) => (s.w === el.offsetWidth && s.h === el.offsetHeight ? s : { w: el.offsetWidth, h: el.offsetHeight }));
+    read();
+    const ro = new ResizeObserver(read);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [el]);
+  return size;
+}
+
+function useMedia(query: string): boolean {
+  const [match, setMatch] = useState(() => typeof window !== 'undefined' && !!window.matchMedia?.(query).matches);
+  useEffect(() => {
+    const mq = window.matchMedia?.(query);
+    if (!mq) return;
+    const on = () => setMatch(mq.matches);
+    on();
+    mq.addEventListener('change', on);
+    return () => mq.removeEventListener('change', on);
+  }, [query]);
+  return match;
+}
+
+/**
+ * Which controls this device can use: touch pads on touch screens, keyboard keys where there's a
+ * mouse and keyboard. A touch-screen laptop gets both.
+ */
+export function useInputMode(): { touch: boolean; keys: boolean } {
+  const coarse = useMedia('(any-pointer: coarse)');
+  const mouse = useMedia('(hover: hover) and (pointer: fine)');
+  return { touch: coarse || !mouse, keys: mouse };
+}
+
+/** Keyboard controls for a game: which arrows it uses, and what to do when a key cap is clicked. */
+export interface KeyHints {
+  dirs: Dir[];
+  caption: string;
+  onDir: (d: Dir) => void;
+  disabled?: boolean;
+}
+
+const KEY_DIR: Record<string, Dir> = {
+  ArrowUp: 'up',
+  ArrowDown: 'down',
+  ArrowLeft: 'left',
+  ArrowRight: 'right',
+  w: 'up',
+  s: 'down',
+  a: 'left',
+  d: 'right',
+};
+
+/** Key caps that light up as you press the keys (and can be clicked), so PC players see how to play. */
+const KeyCaps: React.FC<KeyHints> = ({ dirs, caption, onDir, disabled }) => {
+  const [down, setDown] = useState<Dir | null>(null);
+  const used = dirs.join(',');
+  useEffect(() => {
+    const dirOf = (e: KeyboardEvent) => KEY_DIR[e.key.length === 1 ? e.key.toLowerCase() : e.key];
+    const kd = (e: KeyboardEvent) => {
+      const d = dirOf(e);
+      if (d && used.includes(d)) setDown(d);
+    };
+    const ku = (e: KeyboardEvent) => {
+      const d = dirOf(e);
+      if (d) setDown((cur) => (cur === d ? null : cur));
+    };
+    window.addEventListener('keydown', kd);
+    window.addEventListener('keyup', ku);
+    return () => {
+      window.removeEventListener('keydown', kd);
+      window.removeEventListener('keyup', ku);
+    };
+  }, [used]);
+
+  const icons: Record<Dir, React.FC<{ className?: string }>> = { up: ArrowUp, down: ArrowDown, left: ArrowLeft, right: ArrowRight };
+  const area: Record<Dir, string> = { up: 'u', down: 'd', left: 'l', right: 'r' };
+  const four = dirs.length === 4;
+  return (
+    <div className="flex flex-col items-center gap-2.5">
+      <div
+        className="grid gap-1.5"
+        style={{ gridTemplateAreas: four ? '". u ." "l d r"' : '"l r"', gridTemplateColumns: four ? 'repeat(3, auto)' : 'repeat(2, auto)' }}
+      >
+        {dirs.map((d) => {
+          const Icon = icons[d];
+          return (
+            <button
+              key={d}
+              type="button"
+              tabIndex={-1}
+              aria-label={d}
+              disabled={disabled}
+              onPointerDown={(e) => {
+                e.preventDefault();
+                if (!disabled) onDir(d);
+              }}
+              className={`kbd ${down === d ? 'kbd-down' : ''}`}
+              style={{ gridArea: area[d] }}
+            >
+              <Icon className="w-5 h-5" />
+            </button>
+          );
+        })}
+      </div>
+      <p className="text-xs font-semibold text-zinc-400">{caption}</p>
+    </div>
+  );
+};
+
+/**
+ * Lays a game out to fill whatever screen it's on.
+ * - Stacked (phones, portrait tablets, narrow windows): score on top, the board as big as fits, controls below.
+ * - Wide (landscape tablets, laptops, PCs, phones on their side): the board as tall as the screen, with the
+ *   score, the live race and the controls in a panel beside it.
+ * Whichever gives the bigger board wins. Touch screens get the on-screen pads; keyboards get key caps.
+ */
+export const GameLayout: React.FC<{
+  /** Board width / height. */
+  aspect: number;
+  hud: React.ReactNode;
+  board: React.ReactNode;
+  /** On-screen touch controls. */
+  pad: React.ReactNode;
+  keys: KeyHints;
+}> = ({ aspect, hud, board, pad, keys }) => {
+  const slots = useContext(ArenaSlots);
+  const input = useInputMode();
+  const [areaEl, setAreaEl] = useState<HTMLDivElement | null>(null);
+  const [topEl, setTopEl] = useState<HTMLDivElement | null>(null);
+  const [hudEl, setHudEl] = useState<HTMLDivElement | null>(null);
+  const [ctlEl, setCtlEl] = useState<HTMLDivElement | null>(null);
+  const area = useElementSize(areaEl);
+  const topH = useElementSize(topEl).h;
+  const hudH = useElementSize(hudEl).h;
+  const ctlH = useElementSize(ctlEl).h;
+
+  const MAX = 1000;
+  const gap = area.w >= 768 ? 28 : 16;
+  const panelW = Math.round(Math.min(380, Math.max(250, area.w * 0.3)));
+  const stacked = Math.min(area.w, (area.h - (slots.top ? topH || 60 : 0) - (hudH || 84) - (ctlH || 60) - gap - 8) * aspect, MAX);
+  const beside = Math.min(area.w - panelW - gap, area.h * aspect, MAX);
+  const wide = area.w > 0 && beside > stacked * 1.08;
+  const bw = Math.max(0, Math.floor(wide ? beside : stacked));
+  const bh = Math.floor(bw / aspect);
+  const ready = area.w > 0;
+
+  const controls = (
+    <div ref={setCtlEl} className="w-full flex flex-col items-center gap-4">
+      {input.touch && pad}
+      {input.keys && <KeyCaps {...keys} />}
+    </div>
+  );
+  // The board keeps its place in the tree in both layouts (keyed children of one parent), so turning a
+  // tablet or resizing a window never re-creates it mid-run.
+  const boardBox = (
+    <div key="board" className="shrink-0" style={ready ? { width: bw, height: bh } : { width: 'min(100%, 24rem)' }}>
+      {board}
+    </div>
+  );
+  const capped = { maxWidth: ready ? bw : undefined };
+
+  return (
+    <div className="absolute inset-0 px-4 pt-2 pb-[max(1rem,env(safe-area-inset-bottom))] roomy:px-8 roomy:pb-8">
+      <div
+        ref={setAreaEl}
+        className={`w-full h-full flex items-center ${wide ? 'flex-row justify-center' : 'flex-col'}`}
+        style={wide ? { gap } : undefined}
+      >
+        {wide
+          ? [
+              boardBox,
+              <aside key="panel" className="shrink-0 flex flex-col gap-3 overflow-y-auto no-scrollbar" style={{ width: panelW, height: bh }}>
+                <div ref={setHudEl} className="rounded-3xl bg-zinc-900/60 border border-white/[0.07] px-4 pt-4 pb-1 backdrop-blur">
+                  {hud}
+                </div>
+                {slots.side && <div className="rounded-3xl bg-zinc-900/60 border border-white/[0.07] p-4 backdrop-blur">{slots.side}</div>}
+                <div className="mt-auto pt-3 pb-1">{controls}</div>
+              </aside>,
+            ]
+          : [
+              // Touch: keep the pad low, near the thumbs. Keyboard: center everything.
+              <div key="s1" className={input.touch ? 'flex-1 max-h-[4vh]' : 'flex-1'} />,
+              slots.top ? (
+                <div key="top" ref={setTopEl} className="w-full" style={capped}>
+                  {slots.top}
+                </div>
+              ) : null,
+              <div key="hud" ref={setHudEl} className="w-full" style={capped}>
+                {hud}
+              </div>,
+              boardBox,
+              <div key="s2" className={input.touch ? 'flex-1' : ''} style={{ minHeight: gap }} />,
+              <div key="ctl" className="w-full" style={capped}>
+                {controls}
+              </div>,
+              <div key="s3" className={input.touch ? 'flex-1 max-h-[3vh]' : 'flex-1'} />,
+            ]}
+      </div>
     </div>
   );
 };

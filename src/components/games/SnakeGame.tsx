@@ -6,7 +6,7 @@ import { peerColor } from '../../hooks/useLiveMatch';
 import { maxTicksFor } from '../../../supabase/functions/_shared/games/index.ts';
 import { useGhosts } from '../../games/useGhosts';
 import { snakeSim, SnakeAction, SNAKE_GRID, type SnakeState, type Cell } from '../../../supabase/functions/_shared/games/snake.ts';
-import { GameHud, GameOverlays, DPad, Board, haptic, type GameProps, type Dir } from './GameShell';
+import { GameHud, GameOverlays, GameLayout, DPad, Board, haptic, type GameProps, type Dir } from './GameShell';
 import { useCanvasLoop, glowDot, lerp } from './canvas';
 
 
@@ -167,47 +167,51 @@ const SnakeGame: React.FC<GameProps> = ({ timeLimitSeconds, isPractice, getSeed,
   const DIRS: Record<Dir, number> = { up: SnakeAction.UP, down: SnakeAction.DOWN, left: SnakeAction.LEFT, right: SnakeAction.RIGHT };
 
   return (
-    <div className="flex flex-col items-center w-full max-w-sm mx-auto">
-      <GameHud
-        hud={hud}
-        gameId="snake"
-        label="Score"
-        timeLimitSeconds={timeLimitSeconds}
-        extra={
-          <div
-            className={`mb-0.5 flex items-center gap-1 px-2.5 py-1 rounded-full text-sm font-extrabold transition-colors ${
-              multiplier > 1 ? 'bg-amber-300 text-zinc-950' : 'bg-white/[0.07] text-zinc-400'
-            }`}
-          >
-            <Zap className="w-3.5 h-3.5" /> {multiplier}x
-          </div>
-        }
-      />
-      <Board
-        gameId="snake"
-        className="aspect-square bg-zinc-950"
-        onTouchStart={(e) => (touchStart.current = { x: e.touches[0].clientX, y: e.touches[0].clientY })}
-        onTouchEnd={onTouchEnd}
-      >
-        <canvas ref={canvasRef} className="w-full h-full touch-none block" />
-        <GameOverlays
+    <GameLayout
+      aspect={1}
+      hud={
+        <GameHud
           hud={hud}
           gameId="snake"
-          howTo="Eat orbs to score. Gold orbs raise your multiplier. Don't hit the walls or yourself."
-          controls={['Swipe the board', 'Arrow pad', 'Arrow keys / WASD']}
-          isPractice={isPractice}
+          label="Score"
           timeLimitSeconds={timeLimitSeconds}
-          getSeed={getSeed}
-          start={start}
-          autoStartAt={autoStartAt}
-          resumeFrom={resumeFrom}
-          resume={resume}
+          extra={
+            <div
+              className={`mb-0.5 flex items-center gap-1 px-2.5 py-1 rounded-full text-sm font-extrabold transition-colors ${
+                multiplier > 1 ? 'bg-amber-300 text-zinc-950' : 'bg-white/[0.07] text-zinc-400'
+              }`}
+            >
+              <Zap className="w-3.5 h-3.5" /> {multiplier}x
+            </div>
+          }
         />
-      </Board>
-      <div className="mt-5">
-        <DPad disabled={!hud.running} onDir={(d) => turn(DIRS[d])} />
-      </div>
-    </div>
+      }
+      board={
+        <Board
+          gameId="snake"
+          className="aspect-square bg-zinc-950"
+          onTouchStart={(e) => (touchStart.current = { x: e.touches[0].clientX, y: e.touches[0].clientY })}
+          onTouchEnd={onTouchEnd}
+        >
+          <canvas ref={canvasRef} className="w-full h-full touch-none block" />
+          <GameOverlays
+            hud={hud}
+            gameId="snake"
+            howTo="Eat orbs to score. Gold orbs raise your multiplier. Don't hit the walls or yourself."
+            controls={{ touch: ['Swipe the board', 'Arrow pad'], keys: ['Arrow keys / WASD'] }}
+            isPractice={isPractice}
+            timeLimitSeconds={timeLimitSeconds}
+            getSeed={getSeed}
+            start={start}
+            autoStartAt={autoStartAt}
+            resumeFrom={resumeFrom}
+            resume={resume}
+          />
+        </Board>
+      }
+      pad={<DPad disabled={!hud.running} onDir={(d) => turn(DIRS[d])} />}
+      keys={{ dirs: ['up', 'left', 'down', 'right'], caption: 'Arrow keys or W A S D', onDir: (d) => turn(DIRS[d]), disabled: !hud.running }}
+    />
   );
 };
 

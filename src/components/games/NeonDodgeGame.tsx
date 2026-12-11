@@ -16,7 +16,7 @@ import {
 } from '../../../supabase/functions/_shared/games/neondodge.ts';
 import { maxTicksFor } from '../../../supabase/functions/_shared/games/index.ts';
 import { useGhosts } from '../../games/useGhosts';
-import { GameHud, GameOverlays, Board, haptic, type GameProps } from './GameShell';
+import { GameHud, GameOverlays, GameLayout, Board, haptic, type GameProps } from './GameShell';
 import { useCanvasLoop, glowDot, lerp } from './canvas';
 
 const COLORS = ['#f43f5e', '#fb7185', '#ec4899'];
@@ -140,48 +140,54 @@ const NeonDodgeGame: React.FC<GameProps> = ({ timeLimitSeconds, isPractice, getS
   const secs = (n: number) => `${(n / 60).toFixed(1)}s`;
 
   return (
-    <div className="flex flex-col items-center w-full max-w-sm mx-auto">
-      <GameHud hud={hud} gameId="neondodge" label="Survived" timeLimitSeconds={timeLimitSeconds} survivalMode formatScore={secs} />
-      <Board gameId="neondodge" className="aspect-[280/380] bg-zinc-950" onTouchStart={onTouch}>
-        <canvas ref={canvasRef} className="w-full h-full touch-none block" />
-        <GameOverlays
-          hud={hud}
-          gameId="neondodge"
-          howTo="Slide between lanes to dodge the walls. They keep speeding up, so the run ends when you crash. Last the longest to win."
-          controls={['Tap a lane', 'Lane pads', '← → keys']}
-          isPractice={isPractice}
-          timeLimitSeconds={timeLimitSeconds}
-          getSeed={getSeed}
-          start={start}
-          autoStartAt={autoStartAt}
-          resumeFrom={resumeFrom}
-          resume={resume}
-          formatScore={secs}
-        />
-      </Board>
-      <div className="w-full mt-4 grid grid-cols-3 gap-2">
-        {[0, 1, 2].map((l) => {
-          const Icon = LANE_ICON[l];
-          const active = lane === l && hud.running;
-          return (
-            <button
-              key={l}
-              type="button"
-              aria-label={['Left lane', 'Middle lane', 'Right lane'][l]}
-              disabled={!hud.running}
-              onPointerDown={(e) => {
-                e.preventDefault();
-                toLane(l);
-              }}
-              className={`pad h-16 ${active ? '!bg-rose-500 !text-white !border-rose-300' : ''}`}
-              style={{ touchAction: 'none', boxShadow: active ? '0 0 24px -4px #fb7185' : undefined }}
-            >
-              <Icon className={l === 1 ? 'w-4 h-4' : 'w-7 h-7'} />
-            </button>
-          );
-        })}
-      </div>
-    </div>
+    <GameLayout
+      aspect={280 / 380}
+      hud={<GameHud hud={hud} gameId="neondodge" label="Survived" timeLimitSeconds={timeLimitSeconds} survivalMode formatScore={secs} />}
+      board={
+        <Board gameId="neondodge" className="aspect-[280/380] bg-zinc-950" onTouchStart={onTouch}>
+          <canvas ref={canvasRef} className="w-full h-full touch-none block" />
+          <GameOverlays
+            hud={hud}
+            gameId="neondodge"
+            howTo="Slide between lanes to dodge the walls. They keep speeding up, so the run ends when you crash. Last the longest to win."
+            controls={{ touch: ['Tap a lane', 'Lane pads'], keys: ['← → or A D'] }}
+            isPractice={isPractice}
+            timeLimitSeconds={timeLimitSeconds}
+            getSeed={getSeed}
+            start={start}
+            autoStartAt={autoStartAt}
+            resumeFrom={resumeFrom}
+            resume={resume}
+            formatScore={secs}
+          />
+        </Board>
+      }
+      pad={
+        <div className="w-full grid grid-cols-3 gap-2">
+          {[0, 1, 2].map((l) => {
+            const Icon = LANE_ICON[l];
+            const active = lane === l && hud.running;
+            return (
+              <button
+                key={l}
+                type="button"
+                aria-label={['Left lane', 'Middle lane', 'Right lane'][l]}
+                disabled={!hud.running}
+                onPointerDown={(e) => {
+                  e.preventDefault();
+                  toLane(l);
+                }}
+                className={`pad h-16 roomy:h-20 ${active ? '!bg-rose-500 !text-white !border-rose-300' : ''}`}
+                style={{ touchAction: 'none', boxShadow: active ? '0 0 24px -4px #fb7185' : undefined }}
+              >
+                <Icon className={l === 1 ? 'w-4 h-4' : 'w-7 h-7'} />
+              </button>
+            );
+          })}
+        </div>
+      }
+      keys={{ dirs: ['left', 'right'], caption: '← → or A D to switch lanes', onDir: (d) => toLane(Math.max(0, Math.min(2, (stateRef.current?.targetLane ?? 1) + (d === 'left' ? -1 : 1)))), disabled: !hud.running }}
+    />
   );
 };
 

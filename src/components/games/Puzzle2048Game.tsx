@@ -5,7 +5,7 @@ import { g2048Sim, Move2048 } from '../../../supabase/functions/_shared/games/g2
 import { maxTicksFor } from '../../../supabase/functions/_shared/games/index.ts';
 import { useGhosts } from '../../games/useGhosts';
 import { nextTiles, tilesFromBoard, type Tile } from '../../games/tiles2048';
-import { GameHud, GameOverlays, DPad, Board, haptic, type GameProps, type Dir } from './GameShell';
+import { GameHud, GameOverlays, GameLayout, DPad, Board, haptic, type GameProps, type Dir } from './GameShell';
 
 // Cool to hot as tiles grow: easy to read at a glance.
 const TILE: Record<number, string> = {
@@ -115,67 +115,71 @@ const Puzzle2048Game: React.FC<GameProps> = ({ timeLimitSeconds, isPractice, get
   const DIRS: Record<Dir, number> = { up: Move2048.UP, down: Move2048.DOWN, left: Move2048.LEFT, right: Move2048.RIGHT };
 
   return (
-    <div className="flex flex-col items-center w-full max-w-sm mx-auto">
-      <div className="relative w-full">
-        <GameHud hud={hud} gameId="2048" label="Score" timeLimitSeconds={timeLimitSeconds} />
-        {/* "+points" floating up from the score */}
-        <div className="absolute left-[38%] top-5 pointer-events-none">
-          {gains.map((g) => (
-            <span key={g.id} className="score-float absolute left-0 top-0 text-xl font-extrabold text-violet-200 whitespace-nowrap">
-              +{g.n}
-            </span>
-          ))}
+    <GameLayout
+      aspect={1}
+      hud={
+        <div className="relative w-full">
+          <GameHud hud={hud} gameId="2048" label="Score" timeLimitSeconds={timeLimitSeconds} />
+          {/* "+points" floating up from the score */}
+          <div className="absolute left-[38%] top-5 pointer-events-none">
+            {gains.map((g) => (
+              <span key={g.id} className="score-float absolute left-0 top-0 text-xl font-extrabold text-violet-200 whitespace-nowrap">
+                +{g.n}
+              </span>
+            ))}
+          </div>
         </div>
-      </div>
-      <Board
-        gameId="2048"
-        className="aspect-square bg-[#120e1f] p-[3%]"
-        onPointerDown={onPointerDown}
-        onPointerMove={onPointerMove}
-        onPointerUp={endGesture}
-        onPointerCancel={endGesture}
-      >
-        <div className="g2048 relative w-full h-full">
-          {/* empty cells */}
-          {Array.from({ length: 16 }, (_, i) => (
-            <div key={i} className="g2048-cell" style={{ ['--r' as string]: Math.floor(i / 4), ['--c' as string]: i % 4 }} />
-          ))}
-          {tiles.map((t) => (
-            <div
-              key={t.id}
-              className="g2048-tile"
-              style={{ ['--r' as string]: t.r, ['--c' as string]: t.c, zIndex: t.merged ? 3 : t.consumed ? 1 : 2 }}
-            >
-              <div
-                className={`g2048-face ${t.isNew ? 'g2048-new' : ''} ${t.merged ? 'g2048-merged' : ''} ${TILE[t.value] ?? TILE[2048]}`}
-                style={{
-                  fontSize: `${t.value >= 10000 ? 5.5 : t.value >= 1000 ? 7 : t.value >= 100 ? 9 : 11}cqw`,
-                  boxShadow: GLOW[t.value] || t.value > 2048 ? `0 0 26px -6px ${GLOW[t.value] ?? GLOW[2048]}` : undefined,
-                }}
-              >
-                {t.value}
-              </div>
-            </div>
-          ))}
-        </div>
-        <GameOverlays
-          hud={hud}
+      }
+      board={
+        <Board
           gameId="2048"
-          howTo="Slide the tiles to merge matching numbers. Bigger merges score more. Score as much as you can before time runs out."
-          controls={['Swipe the board', 'Arrow pad', 'Arrow keys / WASD']}
-          isPractice={isPractice}
-          timeLimitSeconds={timeLimitSeconds}
-          getSeed={getSeed}
-          start={start}
-          autoStartAt={autoStartAt}
-          resumeFrom={resumeFrom}
-          resume={resume}
-        />
-      </Board>
-      <div className="mt-5">
-        <DPad disabled={!hud.running} onDir={(d) => move(DIRS[d])} />
-      </div>
-    </div>
+          className="aspect-square bg-[#120e1f] p-[3%]"
+          onPointerDown={onPointerDown}
+          onPointerMove={onPointerMove}
+          onPointerUp={endGesture}
+          onPointerCancel={endGesture}
+        >
+          <div className="g2048 relative w-full h-full">
+            {/* empty cells */}
+            {Array.from({ length: 16 }, (_, i) => (
+              <div key={i} className="g2048-cell" style={{ ['--r' as string]: Math.floor(i / 4), ['--c' as string]: i % 4 }} />
+            ))}
+            {tiles.map((t) => (
+              <div
+                key={t.id}
+                className="g2048-tile"
+                style={{ ['--r' as string]: t.r, ['--c' as string]: t.c, zIndex: t.merged ? 3 : t.consumed ? 1 : 2 }}
+              >
+                <div
+                  className={`g2048-face ${t.isNew ? 'g2048-new' : ''} ${t.merged ? 'g2048-merged' : ''} ${TILE[t.value] ?? TILE[2048]}`}
+                  style={{
+                    fontSize: `${t.value >= 10000 ? 5.5 : t.value >= 1000 ? 7 : t.value >= 100 ? 9 : 11}cqw`,
+                    boxShadow: GLOW[t.value] || t.value > 2048 ? `0 0 26px -6px ${GLOW[t.value] ?? GLOW[2048]}` : undefined,
+                  }}
+                >
+                  {t.value}
+                </div>
+              </div>
+            ))}
+          </div>
+          <GameOverlays
+            hud={hud}
+            gameId="2048"
+            howTo="Slide the tiles to merge matching numbers. Bigger merges score more. Score as much as you can before time runs out."
+            controls={{ touch: ['Swipe the board', 'Arrow pad'], keys: ['Arrow keys / WASD'] }}
+            isPractice={isPractice}
+            timeLimitSeconds={timeLimitSeconds}
+            getSeed={getSeed}
+            start={start}
+            autoStartAt={autoStartAt}
+            resumeFrom={resumeFrom}
+            resume={resume}
+          />
+        </Board>
+      }
+      pad={<DPad disabled={!hud.running} onDir={(d) => move(DIRS[d])} />}
+      keys={{ dirs: ['up', 'left', 'down', 'right'], caption: 'Arrow keys or W A S D', onDir: (d) => move(DIRS[d]), disabled: !hud.running }}
+    />
   );
 };
 

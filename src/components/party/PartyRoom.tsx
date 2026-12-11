@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { PublicLightningEntry } from '../../party/engine';
 import confetti from 'canvas-confetti';
 import { X, MoreHorizontal, Wifi, WifiOff, Loader2, RotateCcw, Shuffle, SkipForward, Undo2, Flag, Trophy, Zap, LogOut, Users, Repeat, Maximize, Minimize } from 'lucide-react';
@@ -237,6 +237,7 @@ const RoomInner: React.FC<{ me: Me; code: string; isHost: boolean; screen?: bool
   const { flash, flipIdx, rejectN } = useEvents(view, me.id);
   const [menu, setMenu] = useState(false);
   const isScreen = Boolean(screen);
+  const tv = useFitScale(isScreen);
   const myTeam = useMemo(() => view?.players.find((p) => p.id === me.id)?.team ?? null, [view, me.id]);
 
   useEffect(() => {
@@ -312,7 +313,7 @@ const RoomInner: React.FC<{ me: Me; code: string; isHost: boolean; screen?: bool
       <div className="pointer-events-none absolute -bottom-40 -right-24 w-[28rem] h-[28rem] rounded-full bg-sky-500/10 blur-3xl" />
 
       <header className="relative shrink-0 pt-[env(safe-area-inset-top)]">
-        <div className="max-w-3xl mx-auto px-4 h-14 flex items-center gap-3">
+        <div className={`mx-auto h-14 flex items-center gap-3 ${isScreen ? 'max-w-none px-6' : 'max-w-3xl px-4'}`}>
           <button type="button" onClick={exit} aria-label="Leave the game" className="w-10 h-10 -ml-2 rounded-full hover:bg-white/10 flex items-center justify-center">
             <X className="w-6 h-6" />
           </button>
@@ -342,11 +343,25 @@ const RoomInner: React.FC<{ me: Me; code: string; isHost: boolean; screen?: bool
         )}
       </header>
 
-      <main className="relative flex-1 min-h-0 overflow-y-auto overscroll-contain">
-        <div className={`mx-auto px-4 pb-6 ${isScreen ? 'max-w-5xl' : 'max-w-3xl'} space-y-4`}>
-          {showScores && view && <Scoreboard view={view} myTeam={isScreen ? null : myTeam} />}
-          {body}
-        </div>
+      <main ref={tv.setMain} className="relative flex-1 min-h-0 overflow-y-auto overflow-x-hidden overscroll-contain">
+        {isScreen ? (
+          // TV: the board is scaled to fill the screen, whatever its size, without scrolling.
+          <div style={{ height: tv.h ? tv.h * tv.scale : undefined }}>
+            <div
+              ref={tv.setInner}
+              className="mx-auto px-4 pb-6 max-w-5xl space-y-4"
+              style={{ transform: `scale(${tv.scale})`, transformOrigin: 'top center', transition: 'transform 300ms ease' }}
+            >
+              {showScores && view && <Scoreboard view={view} myTeam={null} />}
+              {body}
+            </div>
+          </div>
+        ) : (
+          <div className="mx-auto px-4 pb-6 max-w-3xl space-y-4">
+            {showScores && view && <Scoreboard view={view} myTeam={myTeam} />}
+            {body}
+          </div>
+        )}
       </main>
 
       {footer && (
@@ -360,6 +375,31 @@ const RoomInner: React.FC<{ me: Me; code: string; isHost: boolean; screen?: bool
     </div>
   );
 };
+
+/** TV screen: how much to scale the board so it fills the screen (down a little if it's too tall). */
+function useFitScale(on: boolean) {
+  const [main, setMain] = useState<HTMLElement | null>(null);
+  const [inner, setInner] = useState<HTMLElement | null>(null);
+  const [fit, setFit] = useState({ scale: 1, h: 0 });
+  useLayoutEffect(() => {
+    if (!on || !main || !inner) return;
+    const measure = () => {
+      // Layout sizes, which the transform doesn't change.
+      const w = inner.offsetWidth;
+      const h = inner.offsetHeight;
+      if (!w || !h) return;
+      const s = Math.max(0.7, Math.min(2.4, main.clientWidth / w, (main.clientHeight - 8) / h));
+      const scale = Math.round(s * 50) / 50;
+      setFit((f) => (f.scale === scale && f.h === h ? f : { scale, h }));
+    };
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(main);
+    ro.observe(inner);
+    return () => ro.disconnect();
+  }, [on, main, inner]);
+  return { setMain, setInner, ...fit };
+}
 
 /** TV screen: hide the browser's bars so the board fills the TV. */
 const FullScreenButton: React.FC = () => {
