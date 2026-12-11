@@ -131,6 +131,17 @@ export interface PartyState {
   /** Recent events (newest last) so every phone can play the same sounds and animations. */
   events: Feedback[];
   createdAt: number;
+  /**
+   * Host time when the current stretch of music began (the theme from the lobby on, the Lightning
+   * round's loop, the finale). Every device works out the same spot in the song from it, so phones
+   * play in sync. Missing in games saved before it existed: use createdAt.
+   */
+  musicAt?: number;
+}
+
+/** Which stretch of music a phase belongs to: it restarts (in sync everywhere) when this changes. */
+export function musicSegment(phase: Phase): 'main' | 'lightning' | 'finale' {
+  return phase === 'lightning' ? 'lightning' : phase === 'gameOver' ? 'finale' : 'main';
 }
 
 export const LIGHTNING_SECONDS: [number, number] = [20, 25];
@@ -211,6 +222,7 @@ export function createParty(code: string, host: { id: string; name: string; avat
     used: [],
     events: [],
     createdAt: now,
+    musicAt: now,
   };
 }
 
@@ -453,6 +465,7 @@ export function reduce(prev: PartyState, action: Action, ctx: Ctx): PartyState {
     return prev;
   }
   s.v = prev.v + 1;
+  if (musicSegment(s.phase) !== musicSegment(prev.phase)) s.musicAt = ctx.now;
   return s;
 }
 

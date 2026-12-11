@@ -1,6 +1,14 @@
 {
   "builds": [
     {
+      "version": "1.3.1",
+      "date": "2026-12-11T07:41:22.943Z",
+      "file": "Betcha-1.3.1.apk",
+      "size": 4931835,
+      "sha256": "1391aacfbc548e339d3f6be74799b1032b69a46dae969272a7ecc8ee59ba6034",
+      "notes": "Survey Showdown music now plays in sync on every phone, so the room hears one song. When a TV screen is connected, only the TV plays it, like on the show. If the TV drops out, the phones pick the music back up."
+    },
+    {
       "version": "1.3.0",
       "date": "2026-12-11T07:25:33.833Z",
       "file": "Betcha-1.3.0.apk",

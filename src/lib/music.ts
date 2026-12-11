@@ -1,6 +1,11 @@
 // Background music for the games: one looping theme per game, loaded on first use.
 // Loops are seamless (each file holds one exact musical cycle plus a quarter second either side),
 // the level can be ducked while people play, and switching tracks crossfades.
+//
+// Synced mode (Survey Showdown): every device is given the same start time for the music (converted
+// to its own clock), works out which part of the song should be coming out of its speaker right now,
+// allows for its own output delay, and checks every few seconds that it hasn't drifted. That keeps a
+// room full of phones playing in step.
 import { useSyncExternalStore } from 'react';
 
 export type TrackId = 'snake' | '2048' | 'neondodge' | 'showdown' | 'lightning';
@@ -28,11 +33,31 @@ const TRACKS: Record<TrackId, Track> = {
 
 const GAIN: Record<MusicLevel, number> = { full: 0.5, play: 0.3, quiet: 0.11 };
 const PREF_KEY = 'betcha_music';
+/** Synced devices re-align if they drift further than this (seconds). */
+const MAX_DRIFT = 0.03;
+
+const loopSeconds = (t: Track) => (t.beats * 60) / t.bpm;
+const mod = (a: number, n: number) => ((a % n) + n) % n;
+
+interface Want {
+  id: TrackId;
+  intro: boolean;
+  /** Synced mode: this device's clock time (ms) when the track starts (its intro, or else its loop). */
+  anchor: number | null;
+}
 
 interface Playing {
   id: TrackId;
   gain: GainNode;
   sources: AudioBufferSourceNode[];
+  anchor: number | null;
+  /** Seconds of track time before the loop (the intro's length, or 0). */
+  lead: number;
+  /** Audio-clock time the loop source starts, and the file position it starts from. */
+  loopAt: number;
+  loopOffset: number;
+  introAt: number | null;
+  introOffset: number;
 }
 
 export interface MusicState {
@@ -49,7 +74,7 @@ class MusicPlayer {
   private out: GainNode | null = null;
   private buffers = new Map<string, Promise<AudioBuffer | null>>();
   private playing: Playing | null = null;
-  private want: { id: TrackId; intro: boolean } | null = null;
+  private want: Want | null = null;
   private level: MusicLevel = 'full';
   private muted = false; // the app-wide sound switch
   private enabled = true; // the person's music setting
@@ -79,6 +104,8 @@ class MusicPlayer {
         if (this.hidden) this.ctx.suspend().catch(() => undefined);
         else if (this.playing) this.resume();
       });
+      // Synced playback: make sure this device is still in step.
+      window.setInterval(() => this.checkSync(), 3000);
     }
   }
 
@@ -88,10 +115,6 @@ class MusicPlayer {
     return () => this.listeners.delete(fn);
   };
   getState = () => this.snapshot;
-  /** For tests: what's playing and how loud. */
-  debug() {
-    return { playing: this.playing?.id ?? null, sources: this.playing?.sources.length ?? 0, gain: this.playing?.gain.gain.value ?? 0, ctx: this.ctx?.state ?? 'none', level: this.level };
-  }
   private emit() {
     const blocked = !!this.want && this.audible() && (!this.ctx || this.ctx.state !== 'running') && !this.hidden;
     const next = { enabled: this.enabled, blocked, active: !!this.want };
@@ -113,7 +136,12 @@ class MusicPlayer {
     this.ctx = new AC();
     this.out = this.ctx.createGain();
     this.out.connect(this.ctx.destination);
-    this.ctx.addEventListener?.('statechange', () => this.emit());
+    this.ctx.addEventListener?.('statechange', () => {
+      this.emit();
+      // Sound scheduled while the browser held it back (or the app was in the background) starts late:
+      // re-align as soon as it's running again.
+      if (this.ctx?.state === 'running') setTimeout(() => this.checkSync(), 250);
+    });
     return this.ctx;
   }
 
@@ -121,6 +149,17 @@ class MusicPlayer {
     const ctx = this.ctx;
     if (!ctx || this.hidden || !this.want || !this.audible()) return;
     if (ctx.state !== 'running') ctx.resume().then(() => this.emit(), () => undefined);
+  }
+
+  /** This device's clock time (ms) at which audio scheduled for audio-clock time `c` comes out of the speaker. */
+  private wallAt(c: number): number {
+    const ctx = this.ctx!;
+    const ts = ctx.state === 'running' && typeof ctx.getOutputTimestamp === 'function' ? ctx.getOutputTimestamp() : null;
+    if (ts && ts.performanceTime && ts.contextTime !== undefined) {
+      return Date.now() + (ts.performanceTime - performance.now()) + (c - ts.contextTime) * 1000;
+    }
+    const latency = (ctx as AudioContext & { outputLatency?: number }).outputLatency || ctx.baseLatency || 0;
+    return Date.now() + (c - ctx.currentTime + latency) * 1000;
   }
 
   private load(url: string): Promise<AudioBuffer | null> {
@@ -149,10 +188,27 @@ class MusicPlayer {
   }
 
   // ------------------------------------------------------------- controls
-  /** Play a game's theme (no-op if it's already playing). intro: start with its opening fanfare. */
-  play(id: TrackId, opts: { intro?: boolean } = {}) {
-    if (this.want?.id === id && this.playing?.id === id) return;
-    this.want = { id, intro: !!opts.intro };
+  /**
+   * Play a game's theme. intro: start with its opening fanfare.
+   * anchor (synced mode): this device's clock time (ms) at which the track started for everyone;
+   * playback joins at the matching spot. Without it the track starts from the top.
+   */
+  play(id: TrackId, opts: { intro?: boolean; anchor?: number | null } = {}) {
+    const anchor = opts.anchor ?? null;
+    const w = this.want;
+    if (w && w.id === id) {
+      if (anchor === null && w.anchor === null && this.playing?.id === id) return;
+      // The same stretch of music with a refined clock: keep playing, re-align only if needed.
+      if (anchor !== null && w.anchor !== null && Math.abs(anchor - w.anchor) < 1000) {
+        w.anchor = anchor;
+        if (this.playing?.id === id) {
+          this.playing.anchor = anchor;
+          this.checkSync();
+        }
+        return;
+      }
+    }
+    this.want = { id, intro: !!opts.intro, anchor };
     this.emit();
     if (this.audible()) void this.start();
   }
@@ -168,8 +224,7 @@ class MusicPlayer {
   setLevel(level: MusicLevel) {
     if (level === this.level) return;
     this.level = level;
-    const ctx = this.ctx;
-    if (ctx && this.playing) this.ramp(this.playing.gain, GAIN[level], 0.6);
+    if (this.ctx && this.playing) this.ramp(this.playing.gain, GAIN[level], 0.6);
   }
 
   /** The person's music switch (saved). */
@@ -201,8 +256,7 @@ class MusicPlayer {
   }
 
   private ramp(g: GainNode, to: number, secs: number) {
-    const ctx = this.ctx!;
-    const now = ctx.currentTime;
+    const now = this.ctx!.currentTime;
     g.gain.cancelScheduledValues(now);
     g.gain.setValueAtTime(g.gain.value, now);
     g.gain.linearRampToValueAtTime(to, now + secs);
@@ -224,50 +278,113 @@ class MusicPlayer {
     setTimeout(() => p.gain.disconnect(), (secs + 0.2) * 1000);
   }
 
-  private async start() {
-    const want = this.want;
-    if (!want) return;
+  /** Synced mode: if this device has drifted from where the song should be, re-align it (quick crossfade). */
+  private checkSync() {
+    const p = this.playing;
+    const ctx = this.ctx;
+    if (!p || !ctx || p.anchor === null || ctx.state !== 'running' || this.hidden) return;
+    const track = TRACKS[p.id];
+    const L = loopSeconds(track);
+    const c = ctx.currentTime + 0.05;
+    const expected = (this.wallAt(c) - p.anchor) / 1000;
+    let drift: number;
+    if (c < p.loopAt) {
+      if (p.introAt === null) return; // waiting for a start time that hasn't come yet
+      drift = p.introOffset + (c - p.introAt) - expected;
+    } else {
+      const actual = p.loopOffset - PRE + (c - p.loopAt);
+      drift = mod(actual - (expected - p.lead) + L / 2, L) - L / 2;
+    }
+    if (Math.abs(drift) > MAX_DRIFT) void this.start({ fadeOut: 0.12, fadeIn: 0.12 });
+  }
+
+  private async start(fades: { fadeOut?: number; fadeIn?: number } = {}) {
+    const first = this.want;
+    if (!first) return;
     const ctx = this.context();
     if (!ctx || !this.out) return;
     const my = ++this.token;
-    const track = TRACKS[want.id];
+    const track = TRACKS[first.id];
+    const withIntro = first.intro && !!track.intro;
     this.resume();
-    const [loop, intro] = await Promise.all([this.load(track.url), want.intro && track.intro ? this.load(track.intro.url) : Promise.resolve(null)]);
-    if (my !== this.token || !loop || !this.audible()) return;
+    const [loop, intro] = await Promise.all([this.load(track.url), withIntro ? this.load(track.intro!.url) : Promise.resolve(null)]);
+    const w = this.want;
+    if (my !== this.token || !w || w.id !== first.id || !loop || !this.audible()) return;
 
-    // Crossfade from whatever was playing.
-    this.fadeOut(0.9);
+    const L = loopSeconds(track);
+    const lead = withIntro ? track.intro!.seconds : 0;
+    const c0 = ctx.currentTime + 0.1;
+    let introAt: number | null = null;
+    let introOffset = 0;
+    let loopAt = c0;
+    let loopOffset = PRE;
+    let joining = false;
+    if (w.anchor === null) {
+      if (withIntro) {
+        introAt = c0;
+        loopAt = c0 + lead;
+      }
+    } else {
+      // Where should the song be at the moment c0 comes out of this speaker?
+      const e = (this.wallAt(c0) - w.anchor) / 1000;
+      joining = e > 0.3;
+      if (e < lead) {
+        introAt = e >= 0 ? c0 : c0 - e;
+        introOffset = Math.max(0, e);
+        loopAt = introAt + (lead - introOffset);
+      } else {
+        loopOffset = PRE + mod(e - lead, L);
+      }
+    }
+
+    this.fadeOut(fades.fadeOut ?? 0.9);
     const gain = ctx.createGain();
-    gain.gain.value = 0;
     gain.connect(this.out);
     const sources: AudioBufferSourceNode[] = [];
-    const t0 = ctx.currentTime + 0.05;
-    let loopAt = t0;
-    if (intro && track.intro) {
+    if (introAt !== null && intro) {
       const s = ctx.createBufferSource();
       s.buffer = intro;
       s.connect(gain);
-      s.start(t0);
+      s.start(introAt, introOffset);
       sources.push(s);
-      loopAt = t0 + track.intro.seconds;
     }
     const s = ctx.createBufferSource();
     s.buffer = loop;
     s.loop = true;
     s.loopStart = PRE;
-    s.loopEnd = PRE + (track.beats * 60) / track.bpm;
+    s.loopEnd = PRE + L;
     s.connect(gain);
-    s.start(loopAt, PRE);
+    s.start(loopAt, loopOffset);
     sources.push(s);
+    const fadeIn = fades.fadeIn ?? (joining ? 0.6 : introAt !== null ? 0.03 : 0.8);
     gain.gain.setValueAtTime(0, ctx.currentTime);
-    gain.gain.linearRampToValueAtTime(GAIN[this.level], ctx.currentTime + (intro ? 0.05 : 0.8));
-    this.playing = { id: want.id, gain, sources };
+    gain.gain.linearRampToValueAtTime(GAIN[this.level], c0 + fadeIn);
+    this.playing = { id: w.id, gain, sources, anchor: w.anchor, lead, loopAt, loopOffset, introAt, introOffset };
     this.emit();
+  }
+
+  /** For tests: what's playing, how loud, and which part of the song is heard at clock time `at` (ms). */
+  debug(at = Date.now()) {
+    const p = this.playing;
+    const ctx = this.ctx;
+    let heard: number | null = null;
+    if (p && ctx) {
+      const c = ctx.currentTime + (at - this.wallAt(ctx.currentTime)) / 1000;
+      const L = loopSeconds(TRACKS[p.id]);
+      if (c >= p.loopAt) heard = p.lead + mod(p.loopOffset - PRE + (c - p.loopAt), L);
+      else if (p.introAt !== null && c >= p.introAt) heard = p.introOffset + (c - p.introAt);
+    }
+    return { playing: p?.id ?? null, synced: p?.anchor != null, anchor: p?.anchor ?? null, heard, gain: p?.gain.gain.value ?? 0, ctx: ctx?.state ?? 'none', level: this.level };
   }
 }
 
 export const music = new MusicPlayer();
-if (import.meta.env.DEV) (window as unknown as { __music: MusicPlayer }).__music = music;
+// Tests and troubleshooting: window.__music (dev server, or localStorage betcha_debug = 1).
+try {
+  if (import.meta.env.DEV || localStorage.getItem('betcha_debug') === '1') (window as unknown as { __music: MusicPlayer }).__music = music;
+} catch {
+  /* storage unavailable */
+}
 
 export function useMusic(): MusicState {
   return useSyncExternalStore(music.subscribe, music.getState, music.getState);

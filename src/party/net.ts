@@ -34,7 +34,8 @@ export class PartyLink {
       return;
     }
     const ch = supabase.channel(`party:${this.code}`, { config: { broadcast: { self: false, ack: false } } });
-    for (const event of ['state', 'act', 'sync', 'closed']) {
+    // ping/pong: round-trip clock sync, so every phone can play the music in step.
+    for (const event of ['state', 'act', 'sync', 'closed', 'ping', 'pong']) {
       ch.on('broadcast', { event }, ({ payload }) => this.onMessage(event, payload));
     }
     ch.subscribe((status) => {

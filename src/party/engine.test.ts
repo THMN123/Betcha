@@ -67,6 +67,7 @@ test('a full game: face-off, play, strikes, steal, rounds, lightning round', () 
     game.act({ t: 'makeTeams' });
     game.act({ t: 'start' });
     eq(game.s.phase, 'faceoff');
+    eq(game.s.musicAt, game.s.createdAt, 'one stretch of music from the lobby through the rounds');
     let rounds = 0;
     let guard = 0;
     while (game.s.phase !== 'lightning' && game.s.phase !== 'gameOver' && guard++ < 500) {
@@ -97,6 +98,9 @@ test('a full game: face-off, play, strikes, steal, rounds, lightning round', () 
     }
     eq(rounds >= 4, true, `played all rounds (n=${n})`);
     eq(game.s.phase, 'lightning');
+    // The music restarts (in sync on every phone) when the Lightning round starts and at the finale.
+    const lightningAt = game.s.musicAt!;
+    eq(lightningAt > game.s.createdAt, true, 'music segment restarts for the lightning round');
     const l = () => game.s.lightning!;
     const team = members(game.s, l().team);
     game.act({ t: 'lpick', by: team[0].id, slot: 0, id: team[0].id });
@@ -124,6 +128,7 @@ test('a full game: face-off, play, strikes, steal, rounds, lightning round', () 
     for (let i = 0; i < 6; i++) game.act({ t: 'lreveal' });
     eq(game.s.phase, 'gameOver');
     eq(lightningTotal(l()) > 0, true);
+    eq(game.s.musicAt! > lightningAt, true, 'music segment restarts at game over');
   }
 });
 

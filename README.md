@@ -105,8 +105,20 @@ for Betcha):
   - it drops right down to quiet while teams answer;
   - the Lightning round switches to the dark loop;
   - the fanfare comes back at the end of the game.
-- In a room full of phones, the music plays on one device only: the TV screen, or the host's phone when no TV is
-  connected. Anyone can switch it on or off for their own device with the music button.
+- Where it plays:
+  - **No TV:** every phone plays the music, all in step, so the room hears one song.
+  - **TV connected:** only the TV plays, like on the show. If the TV drops out, the phones pick the music back up.
+  - Anyone can switch it on or off for their own device with the music button.
+- How the phones stay in step:
+  - The host's phone stamps the moment each stretch of music starts: the theme, the Lightning loop, and the closing
+    fanfare.
+  - Every other device measures how far its clock is from the host's: it pings the host, keeps the fastest reply, and
+    halves the round trip.
+  - From that, each device works out which part of the song should be coming out of its speaker, allowing for its own
+    audio delay.
+  - Every 3 seconds each device checks that it is still on that spot, and slides back into step if it is off by more
+    than 30 ms.
+  - Bluetooth speakers and headphones add a delay that some phones don't report, so those can sound slightly behind.
 - The sound switch in the header mutes everything.
 - Browsers start sound only after a tap. Until then the button says **Tap for music** (on a TV, tapping **Full screen** also works).
 

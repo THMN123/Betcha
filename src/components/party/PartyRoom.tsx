@@ -233,7 +233,7 @@ const RoomInner: React.FC<{ me: Me; code: string; isHost: boolean; screen?: bool
   settings,
 }) => {
   const { leave } = useParty();
-  const { view, status, act, clockOffset, endForEveryone } = usePartyRoom({ code, me, isHost, settings, screen });
+  const { view, status, act, clockOffset, syncOffset, endForEveryone } = usePartyRoom({ code, me, isHost, settings, screen });
   const now = useNow(250);
   const hostNow = now - (isHost ? 0 : clockOffset);
   const { flash, flipIdx, rejectN } = useEvents(view, me.id);
@@ -262,12 +262,17 @@ const RoomInner: React.FC<{ me: Me; code: string; isHost: boolean; screen?: bool
   useBackHandler(true, exit);
 
   // Music: the theme loud between rounds and quiet under the board, and a slow, dark loop for the
-  // Lightning round. In a room full of phones it plays on one device: the TV screen, or the host's
-  // phone when no TV is connected. Anyone can switch it on or off for their own device.
+  // Lightning round. Without a TV every phone plays it, all in step (each works out the same spot in
+  // the song from the host's clock). Like the real show, once a TV is connected only the TV plays.
+  // Anyone can switch it on or off for their own device.
   const musicSt = useMusic();
   const tvConnected = !!view?.players.some((p) => p.screen && isOnline(p, hostNow));
-  const musicDevice = isScreen || (isHost && !tvConnected);
+  const musicDevice = isScreen || !tvConnected;
+  // When this stretch of music started, on this device's clock (host time + this clock's lead).
+  const musicAnchor = view ? (view.musicAt ?? view.createdAt) + (isHost ? 0 : syncOffset ?? clockOffset) : null;
   const [musicChoice, setMusicChoice] = useState<boolean | null>(null);
+  // A TV arriving or leaving decides afresh where the music plays (an earlier tap doesn't stick).
+  useEffect(() => setMusicChoice(null), [tvConnected]);
   const musicOn = (musicChoice ?? musicDevice) && musicSt.enabled;
   const phase = status === 'closed' || !view ? null : view.phase;
   const lStage = view?.lightning?.stage;
@@ -286,9 +291,9 @@ const RoomInner: React.FC<{ me: Me; code: string; isHost: boolean; screen?: bool
     return () => music.stop();
   }, []);
   useEffect(() => {
-    if (musicOn && track) music.play(track, { intro: track === 'showdown' });
+    if (musicOn && track && musicAnchor !== null) music.play(track, { intro: track === 'showdown', anchor: musicAnchor });
     else music.stop();
-  }, [musicOn, track]);
+  }, [musicOn, track, musicAnchor]);
   useEffect(() => music.setLevel(level), [level]);
   const toggleMusic = () => {
     const next = !musicOn;

@@ -69,6 +69,12 @@ export function usePartyRoom({ code, me, isHost, settings, screen }: RoomOptions
   const [closed, setClosed] = useState(false);
   /** Milliseconds this phone's clock is ahead of the host's (plus network delay). */
   const [clockOffset, setClockOffset] = useState(0);
+  /**
+   * Milliseconds this device's clock is ahead of the host's, measured by round trip (ping/pong) so
+   * network delay cancels out. Precise enough to keep music in step across phones. null until measured.
+   */
+  const [syncOffset, setSyncOffset] = useState<number | null>(isHost ? 0 : null);
+  const pings = useRef<{ rtt: number; off: number }[]>([]);
 
   const linkRef = useRef<PartyLink | null>(null);
   const stateRef = useRef<PartyState | null>(null); // host only: the full game
@@ -136,6 +142,17 @@ export function usePartyRoom({ code, me, isHost, settings, screen }: RoomOptions
       if (isHost) {
         if (event === 'act' && payload?.from && payload?.a) hostApply(payload.a as Action, String(payload.from));
         else if (event === 'sync') broadcastSoon();
+        else if (event === 'ping' && payload?.from) linkRef.current?.send('pong', { to: payload.from, t0: payload.t0, h: Date.now() });
+        return;
+      }
+      if (event === 'pong' && payload?.to === meRef.current.id && typeof payload.t0 === 'number' && typeof payload.h === 'number') {
+        const rtt = Date.now() - payload.t0;
+        if (rtt >= 0 && rtt < 3000) {
+          // The quickest round trip is the least distorted by network jitter.
+          pings.current = [...pings.current.slice(-19), { rtt, off: payload.t0 + rtt / 2 - payload.h }];
+          const best = pings.current.reduce((a, b) => (b.rtt < a.rtt ? b : a));
+          setSyncOffset((cur) => (cur !== null && Math.abs(cur - best.off) < 2 ? cur : Math.round(best.off)));
+        }
         return;
       }
       if (event === 'state' && payload) {
@@ -295,7 +312,21 @@ export function usePartyRoom({ code, me, isHost, settings, screen }: RoomOptions
             ? 'live'
             : 'connecting';
 
-  return { view, status, act, isHost, clockOffset, endForEveryone, hostSilent, linkStatus: link };
+  // Clock sync: a burst of pings on connecting, then one every 15 seconds.
+  useEffect(() => {
+    if (isHost || link !== 'live') return;
+    let n = 0;
+    let timer: ReturnType<typeof setTimeout>;
+    const ping = () => {
+      linkRef.current?.send('ping', { from: meRef.current.id, t0: Date.now() });
+      n++;
+      timer = setTimeout(ping, n < 8 ? 1500 : 15000);
+    };
+    ping();
+    return () => clearTimeout(timer);
+  }, [isHost, link]);
+
+  return { view, status, act, isHost, clockOffset, syncOffset, endForEveryone, hostSilent, linkStatus: link };
 }
 
 /** Clears the host's saved game (after leaving it for good). */
