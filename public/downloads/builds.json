@@ -1,6 +1,14 @@
 {
   "builds": [
     {
+      "version": "1.3.0",
+      "date": "2026-12-11T07:25:33.833Z",
+      "file": "Betcha-1.3.0.apk",
+      "size": 4930735,
+      "sha256": "3967d44c817cd70a148aaf2926d36b32591e8f4d53ac97c46634089b3ae67aec",
+      "notes": "Game screens now fill tablets, laptops and PCs; computers get keyboard key caps. Original music for every game: synthwave Snake, future-funk 2048, electro Neon Dodge, and a brassy Survey Showdown theme that goes quiet while you play, with a dark loop for the Lightning round. The TV board scales to fill the screen."
+    },
+    {
       "version": "1.2.0",
       "date": "2026-12-10T23:11:00Z",
       "file": "Betcha-1.2.0.apk",

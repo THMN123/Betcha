@@ -86,6 +86,45 @@ where they were. Code: `src/party/` (rules in `engine.ts`, tests in `engine.test
 screens in `src/components/party/`. The 3,852 questions in `src/party/questions.json` are built from the question
 spreadsheet with `python3 scripts/party_questions.py questions.xlsx src/party/questions.json`.
 
+## Game music
+
+Every game has its own original theme, looping seamlessly while you play (all melodies and arrangements were written
+for Betcha):
+
+| Game | Track | Style |
+| --- | --- | --- |
+| Cyber Snake | `public/music/snake.mp3` | synthwave, 120 BPM |
+| 2048 Neon Rush | `public/music/2048.mp3` | future-funk, 108 BPM |
+| Neon Reflex Dodge | `public/music/neondodge.mp3` | electro-house, 140 BPM |
+| Survey Showdown | `showdown-intro.mp3` + `showdown-theme.mp3` | brassy game-show disco, 135 BPM, concert C: trumpet lead, two trombones, horn, electric bass, tambourine, drums |
+| Survey Showdown, Lightning round | `showdown-lightning.mp3` | slow, dark suspense loop (72 BPM, C minor, ticking clock and heartbeat) |
+
+- Arcade games play their theme loud on the title and results screens and lower during a run.
+- Survey Showdown opens with a short fanfare, then:
+  - the theme plays loud in the lobby and between rounds;
+  - it drops right down to quiet while teams answer;
+  - the Lightning round switches to the dark loop;
+  - the fanfare comes back at the end of the game.
+- In a room full of phones, the music plays on one device only: the TV screen, or the host's phone when no TV is
+  connected. Anyone can switch it on or off for their own device with the music button.
+- The sound switch in the header mutes everything.
+- Browsers start sound only after a tap. Until then the button says **Tap for music** (on a TV, tapping **Full screen** also works).
+
+The player is `src/lib/music.ts`: tracks load the first time a game opens, loop with no gap, crossfade, and pause
+when the app goes to the background. To change a track, edit and re-render it:
+
+```bash
+sudo apt-get install -y fluidsynth musescore-general-soundfont
+pip install numpy scipy mido
+python3 scripts/music/showdown.py    # Survey Showdown theme, intro, Lightning loop
+python3 scripts/music/arcade.py      # Snake, 2048, Neon Dodge
+cp scripts/music/out/*.mp3 public/music/
+```
+
+The Survey Showdown brass, bass and drums are General MIDI instruments (MuseScore's sound font) rendered by
+fluidsynth. The arcade tracks use the small synthesizer in `scripts/music/synth.py`. Each loop is rendered three
+times over and the middle copy kept, so reverb tails wrap around and the loop point is seamless.
+
 ## One-time Supabase setup
 
 1. **Create the tables and functions.** Supabase dashboard → SQL Editor → New query → paste the contents of

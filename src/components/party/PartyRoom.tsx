@@ -4,7 +4,9 @@ import confetti from 'canvas-confetti';
 import { X, MoreHorizontal, Wifi, WifiOff, Loader2, RotateCcw, Shuffle, SkipForward, Undo2, Flag, Trophy, Zap, LogOut, Users, Repeat, Maximize, Minimize } from 'lucide-react';
 import { useParty } from '../../party/PartyContext';
 import { usePartyRoom, type Me } from '../../party/usePartyRoom';
-import { type Action, type Feedback, type PublicState, type TeamIdx } from '../../party/engine';
+import { isOnline, type Action, type Feedback, type PublicState, type TeamIdx } from '../../party/engine';
+import { music, useMusic, type MusicLevel, type TrackId } from '../../lib/music';
+import MusicButton from '../ui/MusicButton';
 import { useBackHandler } from '../../native/backButton';
 import { haptics, keepScreenAwake } from '../../native/bridge';
 import { soundFx } from '../../utils/audio';
@@ -259,6 +261,41 @@ const RoomInner: React.FC<{ me: Me; code: string; isHost: boolean; screen?: bool
   };
   useBackHandler(true, exit);
 
+  // Music: the theme loud between rounds and quiet under the board, and a slow, dark loop for the
+  // Lightning round. In a room full of phones it plays on one device: the TV screen, or the host's
+  // phone when no TV is connected. Anyone can switch it on or off for their own device.
+  const musicSt = useMusic();
+  const tvConnected = !!view?.players.some((p) => p.screen && isOnline(p, hostNow));
+  const musicDevice = isScreen || (isHost && !tvConnected);
+  const [musicChoice, setMusicChoice] = useState<boolean | null>(null);
+  const musicOn = (musicChoice ?? musicDevice) && musicSt.enabled;
+  const phase = status === 'closed' || !view ? null : view.phase;
+  const lStage = view?.lightning?.stage;
+  const track: TrackId | null = !phase ? null : phase === 'lightning' ? 'lightning' : 'showdown';
+  const level: MusicLevel =
+    phase === 'lightning'
+      ? lStage === 'p1' || lStage === 'p2'
+        ? 'play'
+        : 'full'
+      : phase === 'faceoff' || phase === 'decide' || phase === 'play' || phase === 'steal'
+        ? 'quiet'
+        : 'full';
+  useEffect(() => {
+    music.preload('showdown');
+    music.preload('lightning');
+    return () => music.stop();
+  }, []);
+  useEffect(() => {
+    if (musicOn && track) music.play(track, { intro: track === 'showdown' });
+    else music.stop();
+  }, [musicOn, track]);
+  useEffect(() => music.setLevel(level), [level]);
+  const toggleMusic = () => {
+    const next = !musicOn;
+    setMusicChoice(next);
+    if (next && !musicSt.enabled) music.setEnabled(true);
+  };
+
   let body: React.ReactNode;
   let footer: React.ReactNode = null;
   if (!view) {
@@ -329,6 +366,7 @@ const RoomInner: React.FC<{ me: Me; code: string; isHost: boolean; screen?: bool
             {status === 'live' ? <Wifi className="w-3.5 h-3.5" /> : <WifiOff className="w-3.5 h-3.5" />}
             {status === 'live' ? (isScreen ? 'Screen' : isHost ? 'Hosting' : 'Live') : status === 'noHost' ? 'Host away' : 'Connecting'}
           </span>
+          <MusicButton on={musicOn} onToggle={toggleMusic} />
           {isScreen && <FullScreenButton />}
           {isHost && view && (
             <button type="button" onClick={() => setMenu(true)} aria-label="Game controls" className="w-10 h-10 -mr-2 rounded-full hover:bg-white/10 flex items-center justify-center">

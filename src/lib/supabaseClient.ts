@@ -8,6 +8,8 @@ declare global {
     /** Public website, used for invite links shared from the Android app. */
     VITE_PUBLIC_APP_URL?: string;
     VITE_RELEASES_REPO?: string;
+    /** Set by Vite: true on the dev server. */
+    readonly DEV: boolean;
   }
   interface ImportMeta {
     readonly env: ImportMetaEnv;

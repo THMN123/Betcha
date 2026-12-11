@@ -9,6 +9,7 @@ import { GAMES_LIST } from '../../data/initialData';
 import GameCover, { GAME_ACCENT } from '../ui/GameCover';
 import { useApp } from '../../context/AppContext';
 import { haptics } from '../../native/bridge';
+import { music } from '../../lib/music';
 
 /** A cut-off match run to continue (rebuilt from its recorded inputs). */
 export interface ResumeFrom {
@@ -186,6 +187,7 @@ export const GameOverlays: React.FC<{
     wasOver.current = hud.over;
   }, [hud.over, hud.score, gameId]);
   const shown = useCountUp(hud.score, hud.over);
+  useEffect(() => music.setLevel(hud.running ? 'play' : 'full'), [hud.running]);
 
   // Synchronized start (or resume): count down, then the run starts at that moment.
   useEffect(() => {

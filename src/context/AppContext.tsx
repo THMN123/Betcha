@@ -14,6 +14,7 @@ import {
 } from '../types';
 import { GAMES_LIST } from '../data/initialData';
 import { soundFx } from '../utils/audio';
+import { music } from '../lib/music';
 import { supabase } from '../lib/supabaseClient';
 import { haptics } from '../native/bridge';
 import type { NativeToast } from '../native';
@@ -488,6 +489,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     const next = !soundEnabled;
     setSoundEnabled(next);
     soundFx.soundEnabled = next;
+    music.setMuted(!next);
     if (next) soundFx.playClick();
   };
 

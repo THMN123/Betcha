@@ -20,6 +20,8 @@ import type { GameId } from '../../types';
 import { canResume, loadCheckpoint, newRunToken, saveCheckpoint, type RunCheckpoint } from '../../games/runCheckpoint';
 import { useBackHandler } from '../../native/backButton';
 import { keepScreenAwake } from '../../native/bridge';
+import { music, type TrackId } from '../../lib/music';
+import MusicButton from '../ui/MusicButton';
 
 /** Everyone's run starts this long after the host taps Start (time to get every player into the arena). */
 const SYNC_START_DELAY_MS = 6000;
@@ -135,6 +137,14 @@ const PlayArenaModal: React.FC = () => {
     keepScreenAwake(true);
     return () => keepScreenAwake(false);
   }, [arenaOpen]);
+  // Each game's own theme while the arena is open.
+  const musicTrack = (practiceGameId || activePlayingMatch?.gameId || null) as TrackId | null;
+  useEffect(() => {
+    if (!musicTrack) return;
+    music.setLevel('full');
+    music.play(musicTrack);
+    return () => music.stop();
+  }, [musicTrack]);
 
   if (!activePlayingMatch && !practiceGameId) return null;
 
@@ -296,12 +306,14 @@ const PlayArenaModal: React.FC = () => {
         >
           <X className="w-5 h-5" />
         </button>
+        {!isPractice && liveMatch && <span className="w-10 h-10 shrink-0" />}
         <div className="min-w-0 flex-1 text-center">
           <div className="text-sm font-extrabold text-white truncate">{isPractice ? gameInfo?.title : liveMatch?.title}</div>
           <div className="text-xs text-zinc-400 truncate">
             {isPractice ? 'Practice · nothing at stake' : `${gameInfo?.title} · ${cr(liveMatch?.netPrizePool ?? 0)} prize`}
           </div>
         </div>
+        <MusicButton />
         {!isPractice && liveMatch ? (
           <button
             type="button"
@@ -311,9 +323,7 @@ const PlayArenaModal: React.FC = () => {
           >
             <Trophy className="w-5 h-5" />
           </button>
-        ) : (
-          <span className="w-10 h-10 shrink-0" />
-        )}
+        ) : null}
       </div>
 
       {/* The game fills everything under the top bar; its layout adapts to the screen. */}

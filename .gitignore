@@ -12,3 +12,7 @@ release/
 *.apk
 # ...except the builds offered on the website's download page (scripts/add-build.mjs)
 !public/downloads/*.apk
+
+# Music renders (the finished MP3s live in public/music)
+scripts/music/out/
+scripts/music/__pycache__/
