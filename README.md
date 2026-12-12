@@ -88,10 +88,28 @@ To change your name at any time, even in the middle of a game, do either of thes
 
 Everyone sees the new name straight away, and the phone keeps it for next time.
 
-Answers are typed and judged automatically (spelling slips, plurals, synonyms and number words are accepted); the
-host can take back a strike. The host's phone runs the game: other phones send their moves to it over Supabase
-Realtime broadcast (no database tables). If it reloads, it resumes the same game, and players who drop out rejoin
-where they were. Code: `src/party/` (rules in `engine.ts`, tests in `engine.test.ts`: `npx tsx src/party/engine.test.ts`),
+**Judging answers.** Answers are typed and judged on the host's phone, with no internet and no AI service needed:
+
+- Spelling slips, plurals, little words ("my", "the"), number words, and British spellings ("colour") are all fine.
+- **Meanings**, from the free WordNet dictionary: synonyms and kinds of things. "Laptop" is a computer, "jeans" and
+  "a dress" are clothes, "cologne" is perfume. `src/party/words.json` holds the 26,000 words linked to the answers.
+- **How we say it here**: Lesotho and Southern African English and Sesotho, in `src/party/regional.ts`. For example
+  "results" or "marks" for a report card, "robot" for a traffic light, "takkies" for sneakers, "koloi" for a car.
+  Add a line there to teach it more.
+- **The host's call.** When a strike feels unfair ("phone" for Computer, which only your family would allow), the host
+  taps **It counts?** under the board. The hidden answers stay covered until the host taps **Show me the answers**,
+  and they only show on the host's phone. The host picks the answer it means, and the game replays the turn as if
+  it had hit: the answer is revealed, the strike is gone, a steal is won, a face-off is decided. In the Lightning round,
+  the host taps the gavel next to a zero. **Take back a strike** is still in the host menu.
+- **It learns.** Every call is remembered on the host's phone, so that answer counts for that question in every
+  game after. Hosts signed in with a Betcha account also share their calls (migration
+  `008_party_aliases.sql`): once two different hosts have allowed the same answer, it counts in everyone's games.
+
+To rebuild the meanings after changing the questions: `sudo apt-get install wordnet-base`, `pip install wordfreq`,
+then `python3 scripts/party_words.py src/party/questions.json src/party/words.json`.
+
+The host's phone runs the game: other phones send their moves to it over Supabase Realtime broadcast. If it
+reloads, it resumes the same game, and players who drop out rejoin where they were. Code: `src/party/` (rules in `engine.ts`, tests in `engine.test.ts`: `npx tsx src/party/engine.test.ts`),
 screens in `src/components/party/`. The 3,852 questions in `src/party/questions.json` are built from the question
 spreadsheet with `python3 scripts/party_questions.py questions.xlsx src/party/questions.json`.
 
@@ -181,6 +199,8 @@ times over and the middle copy kept, so reverb tails wrap around and the loop po
    Then run `007_refund_requests.sql`. From 007 on, a match only ends when every player has finished (win, lose
    or draw). If it can't finish, a player asks for a refund with a reason, every player acknowledges it, and an admin
    approves or rejects it in Profile → Admin. Deploy the new app with it: the old app's "End match now" stops working.
+   Then run `008_party_aliases.sql`: Survey Showdown hosts share the answers they ruled count (see above). It's
+   optional. Without it each host's phone still learns on its own.
 3. **Email sign-up.** Works out of the box. If "Confirm email" is on (Authentication → Sign In / Providers → Email),
    players must click the link in their inbox first; turn it off for instant sign-up while testing.
 4. **Optional: Google sign-in.** Authentication → Sign In / Providers → Google: enable it and add your Google OAuth client.

@@ -4,6 +4,7 @@ import confetti from 'canvas-confetti';
 import { X, MoreHorizontal, Wifi, WifiOff, Loader2, RotateCcw, Shuffle, SkipForward, Undo2, Flag, Trophy, Zap, LogOut, Users, Repeat, Maximize, Minimize, PencilLine } from 'lucide-react';
 import { useParty } from '../../party/PartyContext';
 import { usePartyRoom, type Me } from '../../party/usePartyRoom';
+import type { PartyState } from '../../party/engine';
 import { LIGHTNING_SECONDS, isOnline, type Action, type Feedback, type PublicState, type TeamIdx } from '../../party/engine';
 import { music, useMusic, type EffectId, type MusicLevel, type TrackId } from '../../lib/music';
 import MusicButton from '../ui/MusicButton';
@@ -14,6 +15,7 @@ import Lobby, { InviteCard, LobbyActions } from './Lobby';
 import { NameField } from './PartyHub';
 import { RoundActions, RoundBoard, Strikes } from './Board';
 import LightningRound, { LightningBoard } from './LightningRound';
+import AcceptSheet, { ChallengePrompt, type Candidate } from './AcceptSheet';
 import { GAME_NAME, Scoreboard, TEAM, nameOf, useNow } from './ui';
 
 /** Big transient overlays: a strike mark, "buzzed in", "already on the board". */
@@ -90,7 +92,8 @@ function useEvents(view: PublicState | null, meId: string, timing: FxTiming) {
         turn();
         later(() => {
           haptics.notify('success');
-          show({ kind: 'reveal', text: top ? `#1 answer! +${e.points}` : `+${e.points}`, team: e.team }, 1100);
+          const ruled = e.ok ? `"${e.text}" counts! ` : '';
+          show({ kind: 'reveal', text: top ? `${ruled}#1 answer! +${e.points}` : `${ruled}+${e.points}`, team: e.team }, e.ok ? 1800 : 1100);
         });
         return top ? 900 : 550;
       }
@@ -135,6 +138,7 @@ function useEvents(view: PublicState | null, meId: string, timing: FxTiming) {
         return 0;
       case 'lreveal':
         sfx((e.points ?? 0) > 0 ? 'lyes' : 'lzero');
+        if (e.ok) later(() => show({ kind: 'reveal', text: `"${e.text}" counts! +${e.points}` }, 1800));
         return 500;
       case 'lreject':
         if (e.by === meId) setRejectN((n) => n + 1);
@@ -176,13 +180,14 @@ const FlashLayer: React.FC<{ flash: Flash | null }> = ({ flash }) => {
   );
 };
 
-const GameOver: React.FC<{ view: PublicState; isHost: boolean; act: (a: Action) => void; onEnd: () => void; onLeave: () => void }> = ({
-  view,
-  isHost,
-  act,
-  onEnd,
-  onLeave,
-}) => {
+const GameOver: React.FC<{
+  view: PublicState;
+  isHost: boolean;
+  act: (a: Action) => void;
+  onEnd: () => void;
+  onLeave: () => void;
+  onRule?: (player: 0 | 1, slot: number) => void;
+}> = ({ view, isHost, act, onEnd, onLeave, onRule }) => {
   const [a, b] = view.teams;
   const winner: TeamIdx | null = view.winner ?? (a.score === b.score ? null : a.score > b.score ? 0 : 1);
   const l = view.lightning;
@@ -206,7 +211,7 @@ const GameOver: React.FC<{ view: PublicState; isHost: boolean; act: (a: Action) 
             {lTotal >= l.target ? `${lTotal} points: they did it!` : `${lTotal} points: so close!`}
           </p>
           <div className="mt-4">
-            <LightningBoard view={view} hideFirst={false} />
+            <LightningBoard view={view} hideFirst={false} onRule={onRule} />
           </div>
         </div>
       )}
@@ -371,7 +376,7 @@ const RoomInner: React.FC<{ me: Me; code: string; isHost: boolean; screen?: bool
   settings,
 }) => {
   const { leave } = useParty();
-  const { view, status, act, clockOffset, syncOffset, endForEveryone } = usePartyRoom({ code, me, isHost, settings, screen });
+  const { view, status, act, clockOffset, syncOffset, endForEveryone, secret } = usePartyRoom({ code, me, isHost, settings, screen });
   const now = useNow(250);
   const hostNow = now - (isHost ? 0 : clockOffset);
   const [menu, setMenu] = useState(false);
@@ -458,6 +463,18 @@ const RoomInner: React.FC<{ me: Me; code: string; isHost: boolean; screen?: bool
     if (next && !musicSt.enabled) music.setEnabled(true);
   };
 
+  // The host's call: an answer the game turned down counts after all.
+  const [ruling, setRuling] = useState<null | { player?: 0 | 1; slot?: number }>(null);
+  const [dismissed, setDismissed] = useState<number | null>(null);
+  const strikeN = view?.challenge ? ([...view.events].reverse().find((e) => e.kind === 'strike')?.n ?? 0) : null;
+  const canRule = isHost && !isScreen;
+  const challengePrompt =
+    canRule && view?.challenge && strikeN !== dismissed ? (
+      <ChallengePrompt guess={view.challenge.text} onOpen={() => setRuling({})} onDismiss={() => setDismissed(strikeN)} />
+    ) : null;
+  const ruleLightning = canRule ? (player: 0 | 1, slot: number) => setRuling({ player, slot }) : undefined;
+  const sheet = ruling ? rulingSheet(secret(), ruling, view) : null;
+
   let body: React.ReactNode;
   let footer: React.ReactNode = null;
   if (!view) {
@@ -495,13 +512,19 @@ const RoomInner: React.FC<{ me: Me; code: string; isHost: boolean; screen?: bool
     if (isHost) footer = <LobbyActions view={view} act={act} />;
   } else if (view.phase === 'lightning') {
     body = (
-      <LightningRound view={view} meId={me.id} myTeam={myTeam} isHost={isHost} isScreen={isScreen} act={act} hostNow={hostNow} rejectN={rejectN} />
+      <LightningRound view={view} meId={me.id} myTeam={myTeam} isHost={isHost} isScreen={isScreen} act={act} hostNow={hostNow} rejectN={rejectN} onRule={ruleLightning} />
     );
   } else if (view.phase === 'gameOver') {
-    body = <GameOver view={view} isHost={isHost} act={act} onEnd={endGame} onLeave={() => leave()} />;
+    body = <GameOver view={view} isHost={isHost} act={act} onEnd={endGame} onLeave={() => leave()} onRule={ruleLightning} />;
   } else if (view.round) {
     body = <RoundBoard view={view} flip={flip} big={isScreen} />;
-    if (!isScreen) footer = <RoundActions view={view} meId={me.id} myTeam={myTeam} isHost={isHost} isScreen={isScreen} act={act} />;
+    if (!isScreen)
+      footer = (
+        <>
+          {challengePrompt}
+          <RoundActions view={view} meId={me.id} myTeam={myTeam} isHost={isHost} isScreen={isScreen} act={act} />
+        </>
+      );
   }
 
   const showScores = view && view.phase !== 'lobby' && view.phase !== 'teams' && status !== 'closed';
@@ -581,9 +604,47 @@ const RoomInner: React.FC<{ me: Me; code: string; isHost: boolean; screen?: bool
         <PlayerMenu open={menu} onClose={() => setMenu(false)} code={view.code} onRename={() => setRenaming(true)} onLeave={exit} />
       )}
       {!isScreen && <RenameSheet open={renaming} onClose={() => setRenaming(false)} />}
+      {canRule && (
+        <AcceptSheet
+          open={Boolean(sheet)}
+          onClose={() => setRuling(null)}
+          guess={sheet?.guess ?? ''}
+          who={sheet?.who}
+          question={sheet?.question ?? ''}
+          candidates={sheet?.candidates ?? []}
+          onPick={(idx) => {
+            if (!ruling) return;
+            if (ruling.slot !== undefined && ruling.player !== undefined) act({ t: 'laccept', player: ruling.player, slot: ruling.slot, idx });
+            else act({ t: 'accept', idx });
+          }}
+        />
+      )}
     </div>
   );
 };
+
+/** What the host's call is about: the guess, the question and the answers it could be (host only). */
+function rulingSheet(
+  s: PartyState | null,
+  ruling: { player?: 0 | 1; slot?: number },
+  view: PublicState | null
+): { guess: string; who?: string; question: string; candidates: Candidate[] } | null {
+  if (!s || !view) return null;
+  if (ruling.slot === undefined || ruling.player === undefined) {
+    const c = s.challenge;
+    if (!c) return null;
+    const r = c.before.round;
+    const candidates = r.answers.map((a, idx) => ({ idx, text: a.text, points: a.points })).filter((a) => !r.revealed[a.idx]);
+    return { guess: c.text, who: nameOf(view, c.by), question: r.question, candidates };
+  }
+  const l = s.lightning;
+  const q = l?.questions[ruling.slot];
+  const e = l?.entries[ruling.player][ruling.slot];
+  if (!l || !q || !e || e.hit !== null) return null;
+  const taken = l.entries[1 - ruling.player][ruling.slot]?.hit;
+  const candidates = q.answers.map((a, idx) => ({ idx, text: a.text, points: a.points })).filter((a) => a.idx !== taken);
+  return { guess: e.text, who: nameOf(view, l.players[ruling.player]), question: q.q, candidates };
+}
 
 /** TV screen: how much to scale the board so it fills the screen (down a little if it's too tall). */
 function useFitScale(on: boolean) {

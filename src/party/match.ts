@@ -1,9 +1,15 @@
 /**
  * Judges a typed guess against a survey's answers, the way a lenient game-show host would:
  * ignores case, punctuation, little words ("a", "the", "my"), plurals and -ing/-ed endings,
- * small typos, number words ("seven" = 7), a short list of synonyms ("sofa" = "couch"),
- * and accepts either side of answers like "Island/Beach".
+ * small typos, number words ("seven" = 7), British spellings ("colour"), and accepts either side
+ * of answers like "Island/Beach". It also knows what words mean:
+ *  - synonyms and more specific kinds of things, from WordNet ("laptop" is a computer, "jeans" are
+ *    clothes): src/party/words.json, made by scripts/party_words.py and loaded with the questions;
+ *  - how people in Lesotho and Southern Africa say things ("results" for a report card, "robot" for a
+ *    traffic light, Sesotho words): src/party/regional.ts;
+ *  - answers the host has accepted before (learned): see setLearned().
  */
+import { REGIONAL, SPELLING } from './regional.ts';
 
 const STOP = new Set(
   'a an the my your his her their our its it is are be to of for at in on and or with by from i you we they me them some any this that'.split(' ')
@@ -44,6 +50,7 @@ const SYNONYMS: string[][] = [
   ['computer', 'pc', 'laptop'],
   ['vacation', 'holiday'],
   ['teacher', 'educator'],
+  ['note', 'letter'],
   ['dog', 'puppy', 'pup'],
   ['cat', 'kitten', 'kitty'],
   ['baby', 'infant', 'newborn'],
@@ -106,7 +113,7 @@ export function words(text: string): string[] {
       continue;
     }
     flush();
-    out.push(w);
+    out.push(SPELLING[w] ?? w);
   }
   flush();
   return out;
@@ -120,10 +127,84 @@ function singular(w: string): string {
   return w;
 }
 
-function tokens(text: string): string[] {
+/** A word of a guess or an answer: c is what's compared (synonym group or stem), w the plain singular word. */
+interface Tok {
+  c: string;
+  w: string;
+}
+
+function tokens(text: string): Tok[] {
   const all = words(text);
   const significant = all.filter((w) => !STOP.has(w));
-  return (significant.length ? significant : all).map((w) => SYN.get(w) ?? SYN.get(singular(w)) ?? stem(w));
+  return (significant.length ? significant : all).map((w) => ({ c: SYN.get(w) ?? SYN.get(singular(w)) ?? stem(w), w: singular(w) }));
+}
+
+/** A phrase as it's looked up for meanings: plain singular words, no little words ("my school reports" -> "school report"). */
+export function phrase(text: string): string {
+  const all = words(text);
+  const significant = all.filter((w) => !STOP.has(w));
+  return (significant.length ? significant : all).map(singular).join(' ');
+}
+
+// ---------------------------------------------------------------- meanings
+/** What a player may say -> the words on a board it can stand for. */
+const MEANS = new Map<string, Set<string>>();
+function link(say: string, board: string) {
+  const k = phrase(say);
+  const v = phrase(board);
+  if (!k || !v || k === v) return;
+  let set = MEANS.get(k);
+  if (!set) MEANS.set(k, (set = new Set()));
+  set.add(v);
+}
+for (const [board, say] of REGIONAL) for (const s of say) for (const b of board) link(s, b);
+
+/** The WordNet meanings (src/party/words.json): {terms: [...], say: "word:1,2|other word:3"}. */
+export interface Lexicon {
+  v: number;
+  terms: string[];
+  say: string;
+}
+let lexiconLoaded = false;
+export function setLexicon(lex: Lexicon) {
+  if (lexiconLoaded) return;
+  lexiconLoaded = true;
+  for (const entry of lex.say.split('|')) {
+    const i = entry.lastIndexOf(':');
+    const say = entry.slice(0, i);
+    let set = MEANS.get(say);
+    if (!set) MEANS.set(say, (set = new Set()));
+    for (const n of entry.slice(i + 1).split(',')) set.add(lex.terms[Number(n)]);
+  }
+  // A regional word means what its American word means: "takkies" -> sneakers -> shoes.
+  for (const [board, say] of REGIONAL) {
+    for (const sw of say) {
+      const k = phrase(sw);
+      const set = MEANS.get(k);
+      if (!set) continue;
+      for (const b of board) for (const t of MEANS.get(phrase(b)) ?? []) if (t !== k) set.add(t);
+    }
+  }
+}
+
+/** Saying `g` counts for the board word `a` (a synonym, a kind of it, or how people here say it). */
+function means(g: string, a: string): boolean {
+  return g !== a && MEANS.get(g)?.has(a) === true;
+}
+
+// ---------------------------------------------------------------- learned answers
+/**
+ * Answers the host accepted before ("results" for "Report Card/Grades"), for a question:
+ * answer text -> phrases that count for it. Set by the app (saved on the host's phone and shared).
+ */
+type Learned = (question: string) => Map<string, Set<string>> | undefined;
+let learned: Learned = () => undefined;
+export function setLearned(fn: Learned) {
+  learned = fn;
+}
+/** How learned answers are keyed: the question as plain words. */
+export function questionKey(q: string): string {
+  return words(q).join(' ');
 }
 
 function levenshtein(a: string, b: string): number {
@@ -153,37 +234,40 @@ function similar(a: string, b: string): boolean {
 }
 
 /** All the ways an answer on the board can be said: "Island/Beach" -> ["island beach", "island", "beach"]. */
-function variants(answer: string): string[][] {
+function variants(answer: string): { t: Tok[]; p: string }[] {
   const base = answer.replace(/\(([^)]*)\)/g, ' ');
   const list = [answer, base, ...base.split(/\/|,|;|\bor\b/i)];
   const inner = answer.match(/\(([^)]*)\)/);
   if (inner) list.push(inner[1]);
   const seen = new Set<string>();
-  const out: string[][] = [];
+  const out: { t: Tok[]; p: string }[] = [];
   for (const v of list) {
     const t = tokens(v);
-    const key = t.join(' ');
+    const key = t.map((x) => x.c).join(' ');
     if (!key || seen.has(key)) continue;
     seen.add(key);
-    out.push(t);
+    out.push({ t, p: phrase(v) });
   }
   return out;
 }
 
-function coverage(needles: string[], hay: string[]): number {
+function coverage(needles: Tok[], hay: Tok[]): number {
   if (!needles.length) return 0;
   let hit = 0;
-  for (const n of needles) if (hay.some((h) => similar(n, h))) hit++;
+  for (const n of needles) if (hay.some((h) => similar(n.c, h.c))) hit++;
   return hit / needles.length;
 }
 
 /** 0..1: how well a guess fits one answer. */
 export function score(guess: string, answer: string): number {
-  const g = tokens(guess);
-  if (!g.length) return 0;
+  const gt = tokens(guess);
+  if (!gt.length) return 0;
+  const g = gt.map((x) => x.c);
+  const gp = phrase(guess);
   const gNums = g.filter((w) => /^\d+$/.test(w));
   let best = 0;
-  for (const v of variants(answer)) {
+  for (const { t: vt, p: vp } of variants(answer)) {
+    const v = vt.map((x) => x.c);
     const vNums = v.filter((w) => /^\d+$/.test(w));
     // Numeric answers ("7", "$30") need the same number.
     if (vNums.length && v.length === vNums.length) {
@@ -192,8 +276,13 @@ export function score(guess: string, answer: string): number {
     }
     if (g.join(' ') === v.join(' ')) return 1;
     if (g.join('') === v.join('')) best = Math.max(best, 0.97); // "armchair" = "arm chair"
-    const answerCovered = coverage(v, g); // every word of the answer is in the guess ("a comfy couch")
-    const guessCovered = coverage(g, v); // the guess is part of the answer ("license" for "driver's license")
+    // What it means: "school report" for "report card", "laptop" for "computer".
+    if (means(gp, vp)) best = Math.max(best, 0.92);
+    // ...or its main (last) word does, for a one-word answer: "my blue jeans" for "clothes". Not by splitting
+    // a name with its own meaning ("hot dog" isn't a dog), and not for longer answers ("pitcher" isn't an "MP3 player").
+    else if (vt.length === 1 && gt.length > 1 && gt.length <= 4 && !MEANS.has(gp) && means(gt[gt.length - 1].w, vt[0].w)) best = Math.max(best, 0.86);
+    const answerCovered = coverage(vt, gt); // every word of the answer is in the guess ("a comfy couch")
+    const guessCovered = coverage(gt, vt); // the guess is part of the answer ("license" for "driver's license")
     if (answerCovered === 1 && guessCovered === 1) best = Math.max(best, 0.95);
     else if (answerCovered === 1 && g.length <= v.length + 3) best = Math.max(best, 0.88);
     else if (guessCovered === 1 && answerCovered >= 0.5) best = Math.max(best, 0.8);
@@ -208,7 +297,7 @@ export const MATCH_THRESHOLD = 0.75;
  * Index of the answer a guess hits, or null. When several fit, the best fit wins, then the
  * higher-ranked answer.
  */
-export function findAnswer(guess: string, answers: string[]): number | null {
+export function findAnswer(guess: string, answers: string[], question?: string): number | null {
   // Said exactly as on the board (whole answer first, then one side of "A/B").
   const plain = words(guess).join(' ');
   if (!plain) return null;
@@ -216,6 +305,13 @@ export function findAnswer(guess: string, answers: string[]): number | null {
   if (exact >= 0) return exact;
   const side = answers.findIndex((a) => a.split('/').some((part) => words(part).join(' ') === plain));
   if (side >= 0) return side;
+  // The host accepted this before.
+  const known = question ? learned(questionKey(question)) : undefined;
+  if (known) {
+    const p = phrase(guess);
+    const i = answers.findIndex((a) => known.get(a)?.has(p));
+    if (i >= 0) return i;
+  }
 
   let bestIdx: number | null = null;
   let bestScore = MATCH_THRESHOLD - 1e-9;
@@ -231,6 +327,6 @@ export function findAnswer(guess: string, answers: string[]): number | null {
 
 /** Same words, ignoring case and punctuation: for "you already said that". */
 export function sameWords(a: string, b: string): boolean {
-  const x = tokens(a).join(' ');
-  return x.length > 0 && x === tokens(b).join(' ');
+  const x = tokens(a).map((t) => t.c).join(' ');
+  return x.length > 0 && x === tokens(b).map((t) => t.c).join(' ');
 }

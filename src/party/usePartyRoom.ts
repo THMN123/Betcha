@@ -13,6 +13,7 @@ import {
   type Survey,
 } from './engine.ts';
 import { loadBank } from './bank.ts';
+import { learnAnswer } from './learn.ts';
 import { PartyLink, type LinkStatus } from './net.ts';
 
 export interface Me {
@@ -131,7 +132,19 @@ export function usePartyRoom({ code, me, isHost, settings, screen }: RoomOptions
       let a = action;
       if ('by' in a) a = { ...a, by: from } as Action;
       if (a.t === 'hello' || a.t === 'leave') a = { ...a, id: from } as Action;
-      commit(reduce(s, a, { now: Date.now(), bank }));
+      // Only the host's ruling ('accept') can make an answer count.
+      if (a.t === 'answer' && a.force !== undefined) a = { t: 'answer', by: a.by, text: a.text };
+      const next = reduce(s, a, { now: Date.now(), bank });
+      if (next !== s && a.t === 'accept' && s.challenge) {
+        const ans = s.challenge.before.round.answers[a.idx];
+        if (ans) learnAnswer(s.challenge.before.round.question, ans.text, s.challenge.text);
+      }
+      if (next !== s && a.t === 'laccept' && s.lightning) {
+        const q = s.lightning.questions[a.slot];
+        const e = s.lightning.entries[a.player][a.slot];
+        if (q && e && q.answers[a.idx]) learnAnswer(q.q, q.answers[a.idx].text, e.text);
+      }
+      commit(next);
     },
     [commit]
   );
@@ -335,7 +348,10 @@ export function usePartyRoom({ code, me, isHost, settings, screen }: RoomOptions
     return () => clearTimeout(timer);
   }, [isHost, link]);
 
-  return { view, status, act, isHost, clockOffset, syncOffset, endForEveryone, hostSilent, linkStatus: link };
+  /** Host only: the whole game, hidden answers included (for ruling that an answer counts). */
+  const secret = useCallback(() => (isHost ? stateRef.current : null), [isHost]);
+
+  return { view, status, act, isHost, clockOffset, syncOffset, endForEveryone, hostSilent, linkStatus: link, secret };
 }
 
 /** Clears the host's saved game (after leaving it for good). */

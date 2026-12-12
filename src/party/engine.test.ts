@@ -1,10 +1,11 @@
 // Run with: deno test src/party/engine.test.ts   (or: npx tsx src/party/engine.test.ts)
-import { findAnswer, score } from './match.ts';
+import { findAnswer, score, setLexicon, setLearned, questionKey, phrase, type Lexicon } from './match.ts';
 import {
-  createParty, reduce, publicView, members, lightningTotal, DEFAULT_SETTINGS,
+  createParty, reduce, publicView, members, lightningTotal, DEFAULT_SETTINGS, HOST_ACTIONS,
   type Action, type PartyState, type Survey, type Ctx,
 } from './engine.ts';
 import bankJson from './questions.json' with { type: 'json' };
+import wordsJson from './words.json' with { type: 'json' };
 
 type TestFn = (name: string, fn: () => void) => void;
 const g = globalThis as unknown as { Deno?: { test: TestFn } };
@@ -37,6 +38,27 @@ test('matcher accepts what a lenient host would', () => {
   eq(findAnswer('thirty dollars', ['$30', '$25', '$35']), 0);
   eq(findAnswer('', ['Couch']), null);
   eq(score('the', 'The Bed') < 0.75, true, 'stop words alone never match');
+});
+
+test('matcher understands meanings and the way we say things in Lesotho', () => {
+  setLexicon(wordsJson as unknown as Lexicon);
+  const school = ['Report Card/Grades', 'Note From Teacher', 'Homework', 'Detention/Discipline'];
+  eq(findAnswer('results', school), 0, 'results = report card');
+  eq(findAnswer('my school report', school), 0);
+  eq(findAnswer('marks', school), 0);
+  eq(findAnswer('a letter from the teacher', school), 1);
+  const store = ['Perfume', 'TV', 'Clothes/Shoes', 'Computer', 'CD'];
+  eq(findAnswer('laptop', store), 3);
+  eq(findAnswer('television', store), 1);
+  eq(findAnswer('takkies', store), 2, 'South African English');
+  eq(findAnswer('jeans', store), 2, 'a kind of clothing');
+  eq(findAnswer('cologne', store), 0);
+  eq(findAnswer('phone', store), null, 'phone is not a computer: the host can rule it counts');
+  eq(findAnswer('music', store), null);
+  eq(findAnswer('colour', ['Color', 'Size']), 0, 'British spelling');
+  eq(findAnswer('robot', ['Traffic Light', 'Stop Sign']), 0, 'robot = traffic light');
+  eq(findAnswer('koloi', ['Car', 'House']), 0, 'Sesotho');
+  eq(findAnswer('hot dogs', ['Animals', 'Pets']), null, 'compounds keep their own meaning');
 });
 
 function makeGame(players: number, settings = DEFAULT_SETTINGS) {
@@ -170,4 +192,94 @@ test('late joiners go to the smaller team; host-only actions are listed', () => 
   game.act({ t: 'hello', id: 'late', name: 'Late' });
   const team = game.s.players.find((p) => p.id === 'late')!.team!;
   eq(before[team] <= before[1 - team], true);
+});
+
+test('the host can rule that a turned-down answer counts', () => {
+  const game = makeGame(4);
+  game.act({ t: 'makeTeams' });
+  game.act({ t: 'start' });
+  const hidden = () => game.s.round!.answers.findIndex((_, i) => !game.s.round!.revealed[i]);
+  // Face-off: the first player's answer is turned down, then ruled to be the top answer.
+  let r = game.s.round!;
+  const first = r.face[0]!;
+  game.act({ t: 'buzz', by: first });
+  game.act({ t: 'answer', by: first, text: 'results' });
+  eq(game.s.challenge?.by, first, 'a strike can be challenged');
+  const view = publicView(game.s, 0);
+  eq(view.challenge, { by: first, text: 'results' }, 'the view gets who and what, never the hidden round');
+  eq(JSON.stringify(view).includes(r.answers[0].text) && !r.revealed[0], false, 'no hidden answer leaks');
+  eq(HOST_ACTIONS.has('accept') && HOST_ACTIONS.has('laccept'), true, 'only the host rules');
+  game.act({ t: 'accept', idx: 0 });
+  r = game.s.round!;
+  eq(r.revealed[0], true, 'answer revealed');
+  eq(game.s.phase, 'decide', 'the top answer wins the face-off outright');
+  const last = game.s.events[game.s.events.length - 1];
+  eq(game.s.events.some((e) => e.kind === 'reveal' && e.ok === true && e.text === 'results'), true, 'flagged as a ruling');
+  eq(last.kind, 'control');
+  eq(game.s.challenge, null);
+  eq(reduce(game.s, { t: 'accept', idx: 1 }, game.ctx()) === game.s, true, 'nothing left to rule on');
+  // Play: a third strike sends it to the steal; ruling it counts takes the strike back.
+  const team = r.control!;
+  const by = members(game.s, team)[0].id;
+  game.act({ t: 'decide', by, play: true });
+  for (let k = 0; k < 3; k++) game.act({ t: 'answer', by, text: `wrong ${k} xq` });
+  eq(game.s.phase, 'steal');
+  const h = hidden();
+  game.act({ t: 'accept', idx: h });
+  eq(game.s.phase, 'play', 'back to play');
+  eq(game.s.round!.strikes, 2, 'the third strike is gone');
+  eq(game.s.round!.revealed[h], true);
+  // Steal: a miss ends the round; ruling it counts gives the stealing team the bank.
+  game.act({ t: 'answer', by, text: 'wrong again xq' });
+  eq(game.s.phase, 'steal');
+  const thief = members(game.s, (1 - team) as 0 | 1)[0].id;
+  const bank = game.s.round!.bank;
+  const scoreBefore = game.s.teams[1 - team].score;
+  const h2 = hidden();
+  game.act({ t: 'answer', by: thief, text: 'phone' });
+  eq(game.s.phase, 'roundEnd');
+  eq(game.s.round!.winner, team, 'missed steal');
+  game.act({ t: 'accept', idx: h2 });
+  eq(game.s.round!.winner, 1 - team, 'the steal counts after all');
+  eq(game.s.teams[1 - team].score, scoreBefore + bank + game.s.round!.answers[h2].points * game.s.round!.multiplier);
+  eq(game.s.teams[team].score, 0, 'the other team does not keep the bank');
+  // Moving on closes the window.
+  game.act({ t: 'answer', by: thief, text: 'zz' });
+  game.act({ t: 'nextRound' });
+  eq(game.s.challenge, null);
+});
+
+test('the host can rule a lightning-round answer counts, and the game learns it', () => {
+  const game = makeGame(3);
+  game.act({ t: 'makeTeams' });
+  const s = structuredClone(game.s);
+  s.settings = { ...s.settings, rounds: 3 };
+  s.phase = 'roundEnd';
+  s.teams[0].score = 300;
+  s.round = { no: 3, multiplier: 3, suddenDeath: false, question: 'q', answers: [{ text: 'A', points: 1 }], revealed: [true], wonBy: [0], strikes: 0, bank: 0, control: 0, face: [null, null], buzzedBy: null, faceTurn: null, faceTries: [], up: null, winner: 0 };
+  let st = reduce(s, { t: 'nextRound' }, game.ctx());
+  eq(st.phase, 'lightning');
+  const team = members(st, st.lightning!.team);
+  st = reduce(st, { t: 'lrandom' }, game.ctx());
+  const p1 = st.lightning!.players[0]!;
+  st = reduce(st, { t: 'lstart', by: p1 }, game.ctx());
+  for (let i = 0; i < 5; i++) st = reduce(st, { t: 'lanswer', by: p1, slot: i, text: 'xqzv nonsense' }, game.ctx());
+  eq(st.lightning!.stage, 'r1');
+  eq(reduce(st, { t: 'laccept', player: 0, slot: 0, idx: 0 }, game.ctx()) === st, true, 'not before it is shown');
+  st = reduce(st, { t: 'lreveal' }, game.ctx());
+  const top = st.lightning!.questions[0].answers[0].points;
+  st = reduce(st, { t: 'laccept', player: 0, slot: 0, idx: 0 }, game.ctx());
+  eq(st.lightning!.entries[0][0]!.points, top);
+  eq(st.events[st.events.length - 1].ok, true);
+  eq(publicView(st, 0).lightning!.entries[0][0]!.points, top, 'shown with its new points');
+  eq(reduce(st, { t: 'laccept', player: 0, slot: 0, idx: 1 }, game.ctx()) === st, true, 'only once');
+  eq(reduce(st, { t: 'laccept', player: 1, slot: 0, idx: 1 }, game.ctx()) === st, true, 'not player 2 before they answer');
+  void team;
+  // Learned answers apply next time the same question comes up.
+  setLearned((q) => (q === questionKey('Name Something You Can Test In The Store Before Buying It') ? new Map([['Computer', new Set([phrase('a phone')])]]) : undefined));
+  const store = ['Perfume', 'TV', 'Clothes/Shoes', 'Computer', 'CD'];
+  eq(findAnswer('phone', store, 'Name Something You Can Test In The Store Before Buying It'), 3, 'learned');
+  eq(findAnswer('phones', store, 'Name something you can test in the store before buying it.'), 3, 'any wording of the same question');
+  eq(findAnswer('phone', store, 'Another question'), null, 'only for that question');
+  setLearned(() => undefined);
 });

@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Zap, EyeOff, Shuffle, Timer, SkipForward, Loader2, Send } from 'lucide-react';
+import { Zap, EyeOff, Shuffle, Timer, SkipForward, Loader2, Send, Gavel } from 'lucide-react';
 import {
   LIGHTNING_SECONDS,
   lightningSlot,
@@ -24,6 +24,8 @@ interface Props {
   hostNow: number;
   /** Set when the host rejected this player's repeat answer. */
   rejectN: number;
+  /** Host: rule that a shown answer that scored nothing counts. */
+  onRule?: (player: 0 | 1, slot: number) => void;
 }
 
 function total(entries: (PublicLightningEntry | null)[]): number {
@@ -58,16 +60,34 @@ const Countdown: React.FC<{ seconds: number; left: number }> = ({ seconds, left 
 };
 
 /** The two players' answers side by side, with points as they're revealed. */
-const LightningBoard: React.FC<{ view: PublicState; hideFirst: boolean; big?: boolean }> = ({ view, hideFirst, big }) => {
+const LightningBoard: React.FC<{ view: PublicState; hideFirst: boolean; big?: boolean; onRule?: (player: 0 | 1, slot: number) => void }> = ({
+  view,
+  hideFirst,
+  big,
+  onRule,
+}) => {
   const l = view.lightning!;
   const sum = total(l.entries[0]) + total(l.entries[1]);
-  const cell = (e: PublicLightningEntry | null, hidden: boolean) => {
+  // The host may rule a shown answer that scored nothing counts (once answers are being revealed).
+  const ruling = onRule && (l.stage === 'r1' || l.stage === 'r2' || l.stage === 'done');
+  const cell = (e: PublicLightningEntry | null, hidden: boolean, player: 0 | 1, slot: number) => {
     if (hidden) return <span className="text-zinc-600">••••</span>;
     if (!e) return <span className="text-zinc-600">—</span>;
     const label = e.passed && !e.text ? 'No answer' : e.text;
     return (
       <span className="flex items-center gap-2 min-w-0">
         <span className={`truncate font-bold uppercase ${e.points === 0 ? 'text-zinc-400' : 'text-white'}`}>{label}</span>
+        {ruling && e.points === 0 && e.text && !e.passed && (
+          <button
+            type="button"
+            onClick={() => onRule!(player, slot)}
+            aria-label="Counts?"
+            title="Does it count?"
+            className="shrink-0 w-7 h-7 -my-1 rounded-full bg-amber-300/15 border border-amber-300/40 text-amber-200 flex items-center justify-center"
+          >
+            <Gavel className="w-3.5 h-3.5" />
+          </button>
+        )}
         {e.points !== undefined && (
           <span className={`ml-auto shrink-0 min-w-[2.5rem] text-center rounded-lg px-1.5 py-0.5 font-black tabular-nums slot-flip ${e.points > 0 ? 'bg-emerald-400 text-zinc-950' : 'bg-zinc-700 text-zinc-300'}`}>
             {e.points}
@@ -89,8 +109,8 @@ const LightningBoard: React.FC<{ view: PublicState; hideFirst: boolean; big?: bo
               {i + 1}. {q}
             </div>
             <div className="grid grid-cols-2 gap-3 px-3 pb-2 pt-1">
-              <div className="min-w-0">{cell(l.entries[0][i], hideFirst)}</div>
-              <div className="min-w-0">{cell(l.entries[1][i], false)}</div>
+              <div className="min-w-0">{cell(l.entries[0][i], hideFirst, 0, i)}</div>
+              <div className="min-w-0">{cell(l.entries[1][i], false, 1, i)}</div>
             </div>
           </div>
         ))}
@@ -259,7 +279,7 @@ const HotSeat: React.FC<{ view: PublicState; meId: string; idx: 0 | 1; act: (a: 
   );
 };
 
-const LightningRound: React.FC<Props> = ({ view, meId, myTeam, isHost, isScreen, act, hostNow, rejectN }) => {
+const LightningRound: React.FC<Props> = ({ view, meId, myTeam, isHost, isScreen, act, hostNow, rejectN, onRule }) => {
   const l = view.lightning!;
   const team = l.team;
   const [p1, p2] = l.players;
@@ -360,7 +380,7 @@ const LightningRound: React.FC<Props> = ({ view, meId, myTeam, isHost, isScreen,
         )}
       </div>
       {/* While player 2 answers, player 1's answers stay covered on every shared screen (the TV above all). */}
-      <LightningBoard view={view} hideFirst={l.stage === 'p2' && p1 !== p2} big={isScreen} />
+      <LightningBoard view={view} hideFirst={l.stage === 'p2' && p1 !== p2} big={isScreen} onRule={onRule} />
       {l.stage === 'r1' && l.shown >= l.questions.length && p1 !== p2 && (
         isHost ? (
           <button type="button" onClick={() => act({ t: 'lnext' })} className="w-full h-14 rounded-2xl bg-sky-400 text-zinc-950 font-black text-lg">

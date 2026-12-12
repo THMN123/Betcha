@@ -16,3 +16,6 @@ release/
 # Music renders (the finished MP3s live in public/music)
 scripts/music/out/
 scripts/music/__pycache__/
+
+# Python
+__pycache__/

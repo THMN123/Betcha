@@ -1,6 +1,14 @@
 {
   "builds": [
     {
+      "version": "1.5.0",
+      "date": "2026-12-12T06:45:22.474Z",
+      "file": "Betcha-1.5.0.apk",
+      "size": 5661745,
+      "sha256": "f87ba204c427737fa4acc0dcde62e866ce2b1bc49edfdf2b7fccd81c256fedf5",
+      "notes": "Survey Showdown judges answers the way we talk. It knows meanings (\"laptop\" is a computer, \"jeans\" are clothes), Lesotho and South African English (\"results\" for a report card, \"robot\", \"takkies\"), and Sesotho words. When a strike feels unfair, the host taps It counts? to pick the answer it meant, and the game remembers that call for next time."
+    },
+    {
       "version": "1.4.0",
       "date": "2026-12-11T10:52:27.051Z",
       "file": "Betcha-1.4.0.apk",
