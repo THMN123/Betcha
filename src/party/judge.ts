@@ -4,16 +4,25 @@
  * "Get Out Of Bed"). Only the host's phone calls it, and only the question, the survey's answers and the typed
  * answer are sent. Names never are.
  *
- * It never holds the game up for long: no answer within a few seconds counts as no match. If the judge is
- * unavailable (offline, no key, the free allowance used up) it's skipped for a while, and the game judges
- * answers on its own, as before.
+ * It never holds the game up for long: no answer within a few seconds counts as no match. The Edge Function
+ * tries a second Gemini model itself when the first is busy or slow. If the judge still fails (offline, no key,
+ * the free allowance used up) it's skipped for a little while, longer each time it fails in a row (10 s, 20 s,
+ * 40 s, up to 90 s), and the game judges answers on its own meanwhile.
  */
 import { supabase } from '../lib/supabaseClient';
 
-const TIMEOUT_MS = 4500;
-const BACKOFF_MS = 90_000;
+/** A little longer than the Edge Function's own limit (6.5 s), so its verdict, or its failure, gets here. */
+const TIMEOUT_MS = 8500;
+const BACKOFF_MS = [10_000, 20_000, 40_000, 90_000];
 
 let downUntil = 0;
+let failures = 0;
+
+function failed() {
+  downUntil = Date.now() + BACKOFF_MS[Math.min(failures, BACKOFF_MS.length - 1)];
+  failures++;
+}
+
 const memo = new Map<string, Promise<string | null | undefined>>();
 
 /** False while the judge is known to be unavailable (so the game doesn't wait on it). */
@@ -42,15 +51,15 @@ async function call(question: string, answers: string[], guess: string): Promise
       supabase.functions.invoke<{ answer?: string | null }>('party-judge', { body: { question, answers, guess } }),
       late,
     ]);
-    if (res === 'late') return undefined;
-    if (res.error || !res.data) {
-      downUntil = Date.now() + BACKOFF_MS;
+    if (res === 'late' || res.error || !res.data) {
+      failed();
       return undefined;
     }
+    failures = 0;
     const answer = res.data.answer;
     return typeof answer === 'string' && answers.includes(answer) ? answer : null;
   } catch {
-    downUntil = Date.now() + BACKOFF_MS;
+    failed();
     return undefined;
   } finally {
     clearTimeout(timer);

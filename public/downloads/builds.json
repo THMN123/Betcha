@@ -1,6 +1,14 @@
 {
   "builds": [
     {
+      "version": "1.6.1",
+      "date": "2026-12-12T08:30:47.752Z",
+      "file": "Betcha-1.6.1.apk",
+      "size": 5661109,
+      "sha256": "83860a7bb68bab7b5081f80772ea0cdbecb55ccb5de3461e880b4f41f81d8793",
+      "notes": "Fairer judging in Survey Showdown. \"Poor service\", \"terrible service\" and \"the service was shocking\" count for \"Bad Service\" straight away, and small slips like \"serivce\" are fine. The AI judge is more reliable: when one AI model is busy or slow it asks another instead of giving a strike, and it's stricter about loose answers (\"food\" no longer counts for \"Chocolate\"). Fixed a mistake in the questions (\"Bugs Bunny\" is now \"Bugs\")."
+    },
+    {
       "version": "1.6.0",
       "date": "2026-12-12T07:24:15.074Z",
       "file": "Betcha-1.6.0.apk",

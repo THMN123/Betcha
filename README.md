@@ -103,7 +103,12 @@ Everyone sees the new name straight away, and the phone keeps it for next time.
   Lightning round the clock never waits: answers are checked in the background, before they're revealed. Nobody is
   shown the hidden answers, not even the host. Only the question, the survey's answers and the typed answer are sent,
   never names. Verdicts are kept (`party_ai_verdicts`), so the same answer is instant the next time, for every host.
-  Without internet, or if the free allowance runs out, the game judges on its own as before.
+  A broader word doesn't count for a specific answer ("food" isn't "Chocolate"), nor does a different thing of the
+  same kind ("horror" isn't "Crime Drama"). If a Gemini model is busy or slow, the function asks the next one
+  (failures are noted in `party_ai_errors`). Without internet, or if the free allowance runs out, the game judges on
+  its own as before, and tries the AI judge again after a few seconds.
+- **Better or worse words**: "poor service", "terrible service" and "the service was shocking" count for "Bad Service"
+  even without the AI judge; "good service" doesn't.
 - The host can still **Take back a strike** from the host menu when the whole room agrees.
 
 To rebuild the meanings after changing the questions: `sudo apt-get install wordnet-base`, `pip install wordfreq`,
@@ -200,11 +205,12 @@ times over and the middle copy kept, so reverb tails wrap around and the loop po
    Then run `007_refund_requests.sql`. From 007 on, a match only ends when every player has finished (win, lose
    or draw). If it can't finish, a player asks for a refund with a reason, every player acknowledges it, and an admin
    approves or rejects it in Profile → Admin. Deploy the new app with it: the old app's "End match now" stops working.
-   Then run `008_party_ai_judge.sql` and set up Survey Showdown's AI judge (optional: without it the game judges
-   answers on its own):
+   Then run `008_party_ai_judge.sql` and `009_party_ai_errors.sql`, and set up Survey Showdown's AI judge
+   (optional: without it the game judges answers on its own):
    - Get a free Gemini API key at aistudio.google.com ("Get API key"). No card is needed.
    - Supabase dashboard → Edge Functions → Secrets: add `GEMINI_API_KEY` with that key. To use other models, add
-     `GEMINI_MODEL` with a comma-separated list, tried in order (default `gemini-flash-lite-latest,gemini-2.5-flash-lite`).
+     `GEMINI_MODEL` with a comma-separated list, tried in order (default
+     `gemini-3.1-flash-lite,gemini-flash-lite-latest,gemini-3-flash-preview`).
    - Deploy the function: `supabase functions deploy party-judge`.
 3. **Email sign-up.** Works out of the box. If "Confirm email" is on (Authentication → Sign In / Providers → Email),
    players must click the link in their inbox first; turn it off for instant sign-up while testing.

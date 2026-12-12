@@ -359,7 +359,7 @@ export function usePartyRoom({ code, me, isHost, settings, screen }: RoomOptions
     let t: ReturnType<typeof setTimeout>;
     const reveal = (waited: number) => {
       // The AI judge may still be looking at an answer: give it a few seconds before showing them.
-      if (pendingLightning.current.size && waited < 6000) {
+      if (pendingLightning.current.size && waited < 8000) {
         t = setTimeout(() => reveal(waited + 250), 250);
         return;
       }

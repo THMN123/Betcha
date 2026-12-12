@@ -53,13 +53,27 @@ test('matcher understands meanings and the way we say things in Lesotho', () => 
   eq(findAnswer('takkies', store), 2, 'South African English');
   eq(findAnswer('jeans', store), 2, 'a kind of clothing');
   eq(findAnswer('cologne', store), 0);
-  eq(findAnswer('phone', store), null, 'phone is not a computer: the host can rule it counts');
+  eq(findAnswer('phone', store), null, 'phone is not a computer (the AI judge has the last word)');
   eq(findAnswer('music', store), null);
   eq(findAnswer('colour', ['Color', 'Size']), 0, 'British spelling');
   eq(findAnswer('robot', ['Traffic Light', 'Stop Sign']), 0, 'robot = traffic light');
   eq(findAnswer('koloi', ['Car', 'House']), 0, 'Sesotho');
   eq(findAnswer('hot dogs', ['Animals', 'Pets']), null, 'compounds keep their own meaning');
   eq(findAnswer('the sun shining in', ['Alarm', 'Kids', 'Work', 'Sunlight']), null, 'a sentence is left to the AI judge, not guessed from its last word');
+});
+
+test('matcher: the same thing said better or worse ("poor service" = "Bad Service")', () => {
+  const restaurant = ['Dirty', 'Bad Service', 'Crowded', 'Bugs', 'Long Wait'];
+  for (const g of ['service', 'Service.', 'servise', 'serivce', 'poor service', 'terrible service', 'very poor service', 'shocking service', 'the service was shocking', 'service was really bad', 'the worst service'])
+    eq(findAnswer(g, restaurant), 1, g);
+  for (const g of ['good service', 'great service', 'the service was not good', 'bad food'])
+    eq(findAnswer(g, restaurant), null, `${g}: not the same thing`);
+  eq(findAnswer('waited too long', restaurant), 4);
+  eq(findAnswer('great grades', ['Good Grades', 'Bad Grades']), 0);
+  eq(findAnswer('poor grades', ['Good Grades', 'Bad Grades']), 1);
+  eq(findAnswer('bad people', ['Poor People', 'Rich People']), null, '"poor" on the board is about money');
+  const bank = BANK.find((q) => q.q.startsWith('Why Might You Leave A Restaurant'));
+  eq(bank?.a.some(([text]) => text === 'Bugs'), true, 'the spreadsheet\'s "Bugs Bunny" is fixed');
 });
 
 function makeGame(players: number, settings = DEFAULT_SETTINGS) {

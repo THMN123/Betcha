@@ -23,11 +23,19 @@ def clean_text(v):
     # Title-case artifacts: You’D -> You’d, Don’T -> Don’t
     s = re.sub(r"([’'])([A-Z])\b", lambda m: m.group(1) + m.group(2).lower(), s)
     s = s.replace("’", "'").replace('“', '"').replace('”', '"')
+    # Text that went through the wrong encoding somewhere ("Donâ€™t").
+    s = s.replace('â€™', "'").replace('â€œ', '"').replace('â€\x9d', '"').replace('â€_x009d_', '"')
+    s = s.replace('â€¦', '').strip()
     return s
 
 def norm(s):
     s = unicodedata.normalize('NFKD', s.lower())
     return re.sub(r'[^a-z0-9]+', ' ', s).strip()
+
+# Mistakes in the spreadsheet: (question, answer) -> the answer it should be.
+FIXES = {
+    ('why might you leave a restaurant before even eating there', 'Bugs Bunny'): 'Bugs',
+}
 
 bank, seen = [], set()
 stats = {'dup_question': 0, 'bad_points': 0, 'too_few': 0}
@@ -51,6 +59,7 @@ for name in POINT_SHEETS:
                 ok = False
                 break
             text = clean_text(a)
+            text = FIXES.get((norm(q), text), text)
             if money and re.fullmatch(r'\d+(\.\d+)?', text):
                 text = '$' + text
             if norm(text) in {norm(t) for t, _ in answers}:

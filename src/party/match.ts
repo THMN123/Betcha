@@ -63,6 +63,20 @@ const SYNONYMS: string[][] = [
   ['fries', 'chip'],
   ['photo', 'picture', 'photograph', 'pic'],
 ];
+// Words that only say how good or bad something is. "Poor service", "terrible service" and "the service was
+// shocking" all mean "Bad Service"; "good service" doesn't. Used only when the rest of the words match.
+// "Poor" counts in what players type, but not on the board, where it's usually about money ("Poor People").
+const TONE = new Map<string, 'bad' | 'good'>([
+  ...'bad poor terrible horrible awful lousy rubbish pathetic dreadful shocking crappy crap useless worst appalling atrocious'
+    .split(' ')
+    .map((w) => [w, 'bad'] as const),
+  ...'good great nice excellent amazing awesome fantastic wonderful best lovely brilliant superb lekker'
+    .split(' ')
+    .map((w) => [w, 'good'] as const),
+]);
+// Words that may come with them: "very bad service", "the service was too slow".
+const TONE_FILLER = new Set('very really so too super extremely quite totally was were'.split(' '));
+
 const SYN = new Map<string, string>();
 for (const group of SYNONYMS) for (const w of group) SYN.set(w, group[0]);
 
@@ -223,6 +237,13 @@ function levenshtein(a: string, b: string): number {
   return prev[b.length];
 }
 
+/** "serivce" for "service": two letters next to each other the wrong way round. */
+function swapped(a: string, b: string): boolean {
+  if (a.length !== b.length) return false;
+  const diff = [...a].flatMap((ch, i) => (ch === b[i] ? [] : [i]));
+  return diff.length === 2 && diff[1] === diff[0] + 1 && a[diff[0]] === b[diff[1]] && a[diff[1]] === b[diff[0]];
+}
+
 function similar(a: string, b: string): boolean {
   if (a === b) return true;
   if (/^\d+$/.test(a) || /^\d+$/.test(b)) return false; // numbers must match exactly
@@ -231,7 +252,7 @@ function similar(a: string, b: string): boolean {
   if (short >= 5 && (a.startsWith(b) || b.startsWith(a))) return true; // disney / disneyland
   // Typos: one slip in a longer word, two in a long one; never in short words ("tower" isn't "towel").
   if (a[0] !== b[0] || long < 6) return false;
-  return levenshtein(a, b) <= (long >= 9 ? 2 : 1);
+  return swapped(a, b) || levenshtein(a, b) <= (long >= 9 ? 2 : 1);
 }
 
 /** All the ways an answer on the board can be said: "Island/Beach" -> ["island beach", "island", "beach"]. */
@@ -286,6 +307,7 @@ export function score(guess: string, answer: string): number {
       vt.length === 1 && gt.length > 1 && gt.length <= 3 && !MEANS.has(gp) && !/(ing|ed)$/.test(gt[gt.length - 1].w) && means(gt[gt.length - 1].w, vt[0].w)
     )
       best = Math.max(best, 0.86);
+    if (sameTone(gt, vt)) best = Math.max(best, 0.9);
     const answerCovered = coverage(vt, gt); // every word of the answer is in the guess ("a comfy couch")
     const guessCovered = coverage(gt, vt); // the guess is part of the answer ("license" for "driver's license")
     if (answerCovered === 1 && guessCovered === 1) best = Math.max(best, 0.95);
@@ -294,6 +316,21 @@ export function score(guess: string, answer: string): number {
     else if (answerCovered >= 0.66 && guessCovered >= 0.66) best = Math.max(best, 0.78);
   }
   return best;
+}
+
+/**
+ * The answer is "<tone> <thing>" ("Bad Service") and the guess says the same thing with a tone word of the same kind
+ * ("terrible service", "the service was shocking"). Nothing else may differ.
+ */
+function sameTone(gt: Tok[], vt: Tok[]): boolean {
+  if (vt.some((x) => x.w === 'poor')) return false;
+  const vTone = new Set(vt.map((x) => TONE.get(x.w)).filter(Boolean));
+  if (vTone.size !== 1) return false;
+  const gToneWords = gt.filter((x) => TONE.has(x.w));
+  if (!gToneWords.length || gToneWords.some((x) => !vTone.has(TONE.get(x.w)!))) return false;
+  const vCore = vt.filter((x) => !TONE.has(x.w));
+  const gCore = gt.filter((x) => !TONE.has(x.w) && !TONE_FILLER.has(x.w));
+  return vCore.length > 0 && coverage(vCore, gCore) === 1 && coverage(gCore, vCore) === 1;
 }
 
 export const MATCH_THRESHOLD = 0.75;
