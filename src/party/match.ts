@@ -7,7 +7,8 @@
  *    clothes): src/party/words.json, made by scripts/party_words.py and loaded with the questions;
  *  - how people in Lesotho and Southern Africa say things ("results" for a report card, "robot" for a
  *    traffic light, Sesotho words): src/party/regional.ts;
- *  - answers the host has accepted before (learned): see setLearned().
+ *  - answers the AI judge has matched before on this phone (learned): see setLearned() and learn.ts.
+ * Anything it can't place (sentences above all) goes to the AI judge before it counts as a strike: judge.ts.
  */
 import { REGIONAL, SPELLING } from './regional.ts';
 
@@ -279,8 +280,12 @@ export function score(guess: string, answer: string): number {
     // What it means: "school report" for "report card", "laptop" for "computer".
     if (means(gp, vp)) best = Math.max(best, 0.92);
     // ...or its main (last) word does, for a one-word answer: "my blue jeans" for "clothes". Not by splitting
-    // a name with its own meaning ("hot dog" isn't a dog), and not for longer answers ("pitcher" isn't an "MP3 player").
-    else if (vt.length === 1 && gt.length > 1 && gt.length <= 4 && !MEANS.has(gp) && means(gt[gt.length - 1].w, vt[0].w)) best = Math.max(best, 0.86);
+    // a name with its own meaning ("hot dog" isn't a dog), not for longer answers ("pitcher" isn't an "MP3 player"),
+    // and not when the last word is a verb ("the sun shining" isn't "work"): sentences go to the AI judge.
+    else if (
+      vt.length === 1 && gt.length > 1 && gt.length <= 3 && !MEANS.has(gp) && !/(ing|ed)$/.test(gt[gt.length - 1].w) && means(gt[gt.length - 1].w, vt[0].w)
+    )
+      best = Math.max(best, 0.86);
     const answerCovered = coverage(vt, gt); // every word of the answer is in the guess ("a comfy couch")
     const guessCovered = coverage(gt, vt); // the guess is part of the answer ("license" for "driver's license")
     if (answerCovered === 1 && guessCovered === 1) best = Math.max(best, 0.95);

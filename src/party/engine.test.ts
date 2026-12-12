@@ -59,6 +59,7 @@ test('matcher understands meanings and the way we say things in Lesotho', () => 
   eq(findAnswer('robot', ['Traffic Light', 'Stop Sign']), 0, 'robot = traffic light');
   eq(findAnswer('koloi', ['Car', 'House']), 0, 'Sesotho');
   eq(findAnswer('hot dogs', ['Animals', 'Pets']), null, 'compounds keep their own meaning');
+  eq(findAnswer('the sun shining in', ['Alarm', 'Kids', 'Work', 'Sunlight']), null, 'a sentence is left to the AI judge, not guessed from its last word');
 });
 
 function makeGame(players: number, settings = DEFAULT_SETTINGS) {
@@ -194,62 +195,50 @@ test('late joiners go to the smaller team; host-only actions are listed', () => 
   eq(before[team] <= before[1 - team], true);
 });
 
-test('the host can rule that a turned-down answer counts', () => {
+test("the AI judge's verdicts: a match, or the strike, with 'Checking the survey' in between", () => {
   const game = makeGame(4);
   game.act({ t: 'makeTeams' });
   game.act({ t: 'start' });
-  const hidden = () => game.s.round!.answers.findIndex((_, i) => !game.s.round!.revealed[i]);
-  // Face-off: the first player's answer is turned down, then ruled to be the top answer.
   let r = game.s.round!;
   const first = r.face[0]!;
   game.act({ t: 'buzz', by: first });
-  game.act({ t: 'answer', by: first, text: 'results' });
-  eq(game.s.challenge?.by, first, 'a strike can be challenged');
-  const view = publicView(game.s, 0);
-  eq(view.challenge, { by: first, text: 'results' }, 'the view gets who and what, never the hidden round');
-  eq(JSON.stringify(view).includes(r.answers[0].text) && !r.revealed[0], false, 'no hidden answer leaks');
-  eq(HOST_ACTIONS.has('accept') && HOST_ACTIONS.has('laccept'), true, 'only the host rules');
-  game.act({ t: 'accept', idx: 0 });
+  game.act({ t: 'judging', by: first, text: 'to wake up' });
+  eq(game.s.judging, { by: first, text: 'to wake up' }, 'everyone sees it is being checked');
+  eq(publicView(game.s, 0).judging, { by: first, text: 'to wake up' }, 'nothing secret in it');
+  eq(HOST_ACTIONS.has('judging') && HOST_ACTIONS.has('ljudge'), true, "only the host's phone sends verdicts");
+  game.act({ t: 'hello', id: 'p1', name: 'Player 1' });
+  eq(game.s.judging !== null, true, 'a heartbeat does not end it');
+  // The verdict: the top answer.
+  game.act({ t: 'answer', by: first, text: 'to wake up', force: 0 });
   r = game.s.round!;
-  eq(r.revealed[0], true, 'answer revealed');
-  eq(game.s.phase, 'decide', 'the top answer wins the face-off outright');
-  const last = game.s.events[game.s.events.length - 1];
-  eq(game.s.events.some((e) => e.kind === 'reveal' && e.ok === true && e.text === 'results'), true, 'flagged as a ruling');
-  eq(last.kind, 'control');
-  eq(game.s.challenge, null);
-  eq(reduce(game.s, { t: 'accept', idx: 1 }, game.ctx()) === game.s, true, 'nothing left to rule on');
-  // Play: a third strike sends it to the steal; ruling it counts takes the strike back.
+  eq(r.revealed[0], true);
+  eq(game.s.judging, null, 'the answer ends the check');
+  eq(game.s.phase, 'decide', 'the top answer wins the face-off');
+  eq(game.s.events.some((e) => e.kind === 'reveal' && e.ai === true && e.text === 'to wake up'), true, 'marked as the AI judge');
+  // No verdict: the strike stands as usual.
   const team = r.control!;
   const by = members(game.s, team)[0].id;
   game.act({ t: 'decide', by, play: true });
-  for (let k = 0; k < 3; k++) game.act({ t: 'answer', by, text: `wrong ${k} xq` });
-  eq(game.s.phase, 'steal');
-  const h = hidden();
-  game.act({ t: 'accept', idx: h });
-  eq(game.s.phase, 'play', 'back to play');
-  eq(game.s.round!.strikes, 2, 'the third strike is gone');
-  eq(game.s.round!.revealed[h], true);
-  // Steal: a miss ends the round; ruling it counts gives the stealing team the bank.
-  game.act({ t: 'answer', by, text: 'wrong again xq' });
-  eq(game.s.phase, 'steal');
-  const thief = members(game.s, (1 - team) as 0 | 1)[0].id;
-  const bank = game.s.round!.bank;
-  const scoreBefore = game.s.teams[1 - team].score;
-  const h2 = hidden();
-  game.act({ t: 'answer', by: thief, text: 'phone' });
-  eq(game.s.phase, 'roundEnd');
-  eq(game.s.round!.winner, team, 'missed steal');
-  game.act({ t: 'accept', idx: h2 });
-  eq(game.s.round!.winner, 1 - team, 'the steal counts after all');
-  eq(game.s.teams[1 - team].score, scoreBefore + bank + game.s.round!.answers[h2].points * game.s.round!.multiplier);
-  eq(game.s.teams[team].score, 0, 'the other team does not keep the bank');
-  // Moving on closes the window.
-  game.act({ t: 'answer', by: thief, text: 'zz' });
-  game.act({ t: 'nextRound' });
-  eq(game.s.challenge, null);
+  game.act({ t: 'judging', by, text: 'xyzzy' });
+  game.act({ t: 'answer', by, text: 'xyzzy' });
+  eq(game.s.round!.strikes, 1);
+  eq(game.s.judging, null);
+  // A verdict for an answer already on the board is "already said", not a strike.
+  game.act({ t: 'answer', by, text: 'wake up', force: 0 });
+  eq(game.s.events[game.s.events.length - 1].kind, 'dup');
+  eq(game.s.round!.strikes, 1);
+  // Clearing it.
+  game.act({ t: 'judging', by, text: 'qq' });
+  game.act({ t: 'judging' });
+  eq(game.s.judging, null);
+  eq(reduce(game.s, { t: 'judging' }, game.ctx()) === game.s, true, 'nothing to clear');
+  // Moving on ends a check too.
+  game.act({ t: 'judging', by, text: 'qq' });
+  game.act({ t: 'newQuestion' });
+  eq(game.s.judging, null);
 });
 
-test('the host can rule a lightning-round answer counts, and the game learns it', () => {
+test("the AI judge's Lightning verdicts land before the reveal, never after", () => {
   const game = makeGame(3);
   game.act({ t: 'makeTeams' });
   const s = structuredClone(game.s);
@@ -259,22 +248,25 @@ test('the host can rule a lightning-round answer counts, and the game learns it'
   s.round = { no: 3, multiplier: 3, suddenDeath: false, question: 'q', answers: [{ text: 'A', points: 1 }], revealed: [true], wonBy: [0], strikes: 0, bank: 0, control: 0, face: [null, null], buzzedBy: null, faceTurn: null, faceTries: [], up: null, winner: 0 };
   let st = reduce(s, { t: 'nextRound' }, game.ctx());
   eq(st.phase, 'lightning');
-  const team = members(st, st.lightning!.team);
   st = reduce(st, { t: 'lrandom' }, game.ctx());
   const p1 = st.lightning!.players[0]!;
   st = reduce(st, { t: 'lstart', by: p1 }, game.ctx());
-  for (let i = 0; i < 5; i++) st = reduce(st, { t: 'lanswer', by: p1, slot: i, text: 'xqzv nonsense' }, game.ctx());
-  eq(st.lightning!.stage, 'r1');
-  eq(reduce(st, { t: 'laccept', player: 0, slot: 0, idx: 0 }, game.ctx()) === st, true, 'not before it is shown');
-  st = reduce(st, { t: 'lreveal' }, game.ctx());
+  st = reduce(st, { t: 'lanswer', by: p1, slot: 0, text: 'a sentence the matcher cannot place' }, game.ctx());
   const top = st.lightning!.questions[0].answers[0].points;
-  st = reduce(st, { t: 'laccept', player: 0, slot: 0, idx: 0 }, game.ctx());
-  eq(st.lightning!.entries[0][0]!.points, top);
-  eq(st.events[st.events.length - 1].ok, true);
-  eq(publicView(st, 0).lightning!.entries[0][0]!.points, top, 'shown with its new points');
-  eq(reduce(st, { t: 'laccept', player: 0, slot: 0, idx: 1 }, game.ctx()) === st, true, 'only once');
-  eq(reduce(st, { t: 'laccept', player: 1, slot: 0, idx: 1 }, game.ctx()) === st, true, 'not player 2 before they answer');
-  void team;
+  // While the clock runs.
+  st = reduce(st, { t: 'ljudge', player: 0, slot: 0, idx: 0 }, game.ctx());
+  eq(st.lightning!.entries[0][0]!.points, top, 'scored');
+  eq(publicView(st, 0).lightning!.entries[0][0]!.points, undefined, 'still secret until the reveal');
+  eq(reduce(st, { t: 'ljudge', player: 0, slot: 0, idx: 1 }, game.ctx()) === st, true, 'only once');
+  for (let i = 1; i < 5; i++) st = reduce(st, { t: 'lanswer', by: p1, slot: i, text: 'xqzv nonsense' }, game.ctx());
+  eq(st.lightning!.stage, 'r1');
+  // After the turn, before its reveal: still fine.
+  st = reduce(st, { t: 'ljudge', player: 0, slot: 3, idx: 0 }, game.ctx());
+  eq(st.lightning!.entries[0][3]!.points > 0, true, 'judged after the clock, before the reveal');
+  st = reduce(st, { t: 'lreveal' }, game.ctx());
+  st = reduce(st, { t: 'lreveal' }, game.ctx());
+  eq(reduce(st, { t: 'ljudge', player: 0, slot: 1, idx: 0 }, game.ctx()) === st, true, 'never after it is shown');
+  eq(reduce(st, { t: 'ljudge', player: 1, slot: 2, idx: 0 }, game.ctx()) === st, true, 'not for player 2 before they answer');
   // Learned answers apply next time the same question comes up.
   setLearned((q) => (q === questionKey('Name Something You Can Test In The Store Before Buying It') ? new Map([['Computer', new Set([phrase('a phone')])]]) : undefined));
   const store = ['Perfume', 'TV', 'Clothes/Shoes', 'Computer', 'CD'];

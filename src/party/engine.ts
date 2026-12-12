@@ -115,19 +115,8 @@ export interface Feedback {
   points?: number;
   /** Host clock time (ms) when it happened: phones play its sound together, from this. */
   at?: number;
-  /** The host ruled that an answer the game had turned down counts. */
-  ok?: boolean;
-}
-
-/**
- * The last answer the game turned down, which the host may rule counts ("results" for "Report
- * Card"). `before` is the round as it was just before that answer, so accepting it replays the answer
- * as a hit. It holds hidden answers: publicView sends only `by` and `text`.
- */
-export interface Challenge {
-  by: string;
-  text: string;
-  before: { phase: Phase; round: Round; teams: [Team, Team] };
+  /** The AI judge matched it (the game's own judge didn't). */
+  ai?: boolean;
 }
 
 export interface PartyState {
@@ -152,8 +141,11 @@ export interface PartyState {
    * play in sync. Missing in games saved before it existed: use createdAt.
    */
   musicAt?: number;
-  /** The answer the host may still rule counts (see Challenge). */
-  challenge?: Challenge | null;
+  /**
+   * An answer the game's own judge couldn't place, while the host's phone asks the AI judge about it
+   * ("Checking the survey…" on every screen). Nothing secret: who typed what.
+   */
+  judging?: { by: string; text: string } | null;
 }
 
 /** Which stretch of music a phase belongs to: it restarts (in sync everywhere) when this changes. */
@@ -189,16 +181,16 @@ export type Action =
   | { t: 'makeTeams' }
   | { t: 'start' }
   | { t: 'buzz'; by: string }
-  | { t: 'answer'; by: string; text: string; /** Host ruling: the answer it hits (see 'accept'). */ force?: number }
+  | { t: 'answer'; by: string; text: string; /** The AI judge's verdict: the answer it means (host's phone only). */ force?: number }
   | { t: 'decide'; by: string; play: boolean }
   | { t: 'nextRound' }
   | { t: 'skipPair' }
   | { t: 'newQuestion' }
   | { t: 'undoStrike' }
-  /** Host: the answer just turned down counts, as answer `idx`. */
-  | { t: 'accept'; idx: number }
-  /** Host, once Lightning answers are shown: `player`'s answer at `slot` counts, as answer `idx`. */
-  | { t: 'laccept'; player: 0 | 1; slot: number; idx: number }
+  /** Host's phone: the AI judge is looking at this answer (no text: done). */
+  | { t: 'judging'; by?: string; text?: string }
+  /** Host's phone: the AI judge says `player`'s Lightning answer at `slot` means answer `idx`. */
+  | { t: 'ljudge'; player: 0 | 1; slot: number; idx: number }
   | { t: 'lpick'; by: string; slot: 0 | 1; id: string }
   | { t: 'lrandom' }
   | { t: 'lstart'; by: string }
@@ -213,7 +205,7 @@ export type Action =
 
 /** Host-only actions (players' phones can't send these). */
 export const HOST_ACTIONS = new Set<Action['t']>([
-  'remove', 'moveTeam', 'settings', 'makeTeams', 'start', 'nextRound', 'skipPair', 'newQuestion', 'undoStrike', 'accept', 'laccept', 'lrandom',
+  'remove', 'moveTeam', 'settings', 'makeTeams', 'start', 'nextRound', 'skipPair', 'newQuestion', 'undoStrike', 'judging', 'ljudge', 'lrandom',
   'ltimeout', 'lreveal', 'lnext', 'end', 'rematch',
 ]);
 
@@ -489,18 +481,13 @@ export function reduce(prev: PartyState, action: Action, ctx: Ctx): PartyState {
   if (musicSegment(s.phase) !== musicSegment(prev.phase)) s.musicAt = ctx.now;
   const lastN = prev.events[prev.events.length - 1]?.n ?? 0;
   for (const e of s.events) if (e.n > lastN && e.at === undefined) e.at = ctx.now;
-  // The host can overrule only the latest turned-down answer, until the game moves on.
-  if (action.t === 'answer') {
-    const strike = s.events.find((e) => e.n > lastN && e.kind === 'strike');
-    s.challenge = strike && action.force === undefined && prev.round
-      ? { by: strike.by!, text: strike.text!, before: { phase: prev.phase, round: structuredClone(prev.round), teams: structuredClone(prev.teams) } }
-      : null;
-  } else if (!KEEPS_CHALLENGE.has(action.t)) s.challenge = null;
+  // "Checking the survey…" lasts until the game moves on (the answer it was about, above all).
+  if (action.t !== 'judging' && !KEEPS_JUDGING.has(action.t)) s.judging = null;
   return s;
 }
 
-/** Actions that leave the round as it was, so the host may still overrule the last strike. */
-const KEEPS_CHALLENGE = new Set<Action['t']>(['hello', 'leave', 'remove', 'moveTeam', 'settings']);
+/** Actions that don't move the game on, so a "Checking the survey…" stays up through them. */
+const KEEPS_JUDGING = new Set<Action['t']>(['hello', 'leave', 'remove', 'moveTeam', 'settings', 'ljudge']);
 
 function apply(s: PartyState, a: Action, ctx: Ctx): boolean {
   const { now } = ctx;
@@ -605,14 +592,14 @@ function apply(s: PartyState, a: Action, ctx: Ctx): boolean {
       if (forced && (!Number.isInteger(a.force) || a.force! < 0 || a.force! >= r.answers.length)) return false;
       const hit = forced ? a.force! : findAnswer(text, r.answers.map((x) => x.text), r.question);
       const dup = hit !== null && r.revealed[hit];
-      const ok = forced || undefined;
+      const ai = forced || undefined;
 
       if (s.phase === 'faceoff') {
         if (r.faceTurn !== a.by) return false;
         const fresh = dup ? null : hit;
         if (fresh !== null) {
           reveal(r, fresh, team);
-          feedback(s, { kind: 'reveal', team, by: a.by, text, idx: fresh, points: r.answers[fresh].points * r.multiplier, ok });
+          feedback(s, { kind: 'reveal', team, by: a.by, text, idx: fresh, points: r.answers[fresh].points * r.multiplier, ai });
         } else {
           feedback(s, { kind: dup ? 'dup' : 'strike', team, by: a.by, text });
         }
@@ -663,7 +650,7 @@ function apply(s: PartyState, a: Action, ctx: Ctx): boolean {
         }
         if (hit !== null) {
           reveal(r, hit, team);
-          feedback(s, { kind: 'reveal', team, by: a.by, text, idx: hit, points: r.answers[hit].points * r.multiplier, ok });
+          feedback(s, { kind: 'reveal', team, by: a.by, text, idx: hit, points: r.answers[hit].points * r.multiplier, ai });
           r.up = rotate(s, team, 'turn', now);
           if (r.revealed.every(Boolean)) endRound(s, team);
           return true;
@@ -687,7 +674,7 @@ function apply(s: PartyState, a: Action, ctx: Ctx): boolean {
         }
         if (hit !== null) {
           reveal(r, hit, team);
-          feedback(s, { kind: 'steal', team, by: a.by, text, idx: hit, points: r.answers[hit].points * r.multiplier, ok });
+          feedback(s, { kind: 'steal', team, by: a.by, text, idx: hit, points: r.answers[hit].points * r.multiplier, ai });
           endRound(s, team);
         } else {
           feedback(s, { kind: 'strike', team, by: a.by, text });
@@ -750,34 +737,32 @@ function apply(s: PartyState, a: Action, ctx: Ctx): boolean {
       return true;
     }
 
-    case 'accept': {
-      // Put the round back as it was before the turned-down answer, then replay it as a hit.
-      const c = s.challenge;
-      if (!c) return false;
-      const { round, phase, teams } = c.before;
-      if (!Number.isInteger(a.idx) || a.idx < 0 || a.idx >= round.answers.length || round.revealed[a.idx]) return false;
-      s.round = structuredClone(round);
-      s.phase = phase;
-      s.teams = structuredClone(teams);
-      s.challenge = null;
-      return apply(s, { t: 'answer', by: c.by, text: c.text, force: a.idx }, ctx);
+    case 'judging': {
+      if (!a.text) {
+        if (!s.judging) return false;
+        s.judging = null;
+        return true;
+      }
+      if (!r || !['faceoff', 'play', 'steal'].includes(s.phase) || !a.by) return false;
+      s.judging = { by: a.by, text: a.text.trim().slice(0, 80) };
+      return true;
     }
 
-    case 'laccept': {
+    case 'ljudge': {
+      // The AI judge answers in the background while the clock runs; its verdict lands before the reveal.
       const l = s.lightning;
       if (!l) return false;
       const i = a.player === 1 ? 1 : 0;
-      // Only answers everyone has seen: player 1's from their reveal on, player 2's as theirs are shown.
-      const shown = l.stage === 'done' || (l.stage === 'r2' && (i === 0 || a.slot < l.shown)) || (l.stage === 'r1' && i === 0 && a.slot < l.shown);
+      const answering = (i === 0 && l.stage === 'p1') || (i === 1 && l.stage === 'p2');
+      const unrevealed = (i === 0 && l.stage === 'r1') || (i === 1 && l.stage === 'r2') ? a.slot >= l.shown : false;
       const e = l.entries[i][a.slot];
       const q = l.questions[a.slot];
-      if (!shown || !e || !q || e.passed || !e.text || e.hit !== null) return false;
+      if (!(answering || unrevealed) || !e || !q || e.passed || !e.text || e.hit !== null) return false;
       if (!Number.isInteger(a.idx) || a.idx < 0 || a.idx >= q.answers.length) return false;
       // The two players still can't both have the same answer.
       if (l.entries[1 - i][a.slot]?.hit === a.idx) return false;
       e.hit = a.idx;
       e.points = q.answers[a.idx].points;
-      feedback(s, { kind: 'lreveal', idx: a.slot, points: e.points, text: e.text, ok: true });
       return true;
     }
 
@@ -932,17 +917,15 @@ export interface PublicLightningEntry {
   answer?: string | null;
 }
 
-export interface PublicState extends Omit<PartyState, 'round' | 'lightning' | 'used' | 'challenge'> {
+export interface PublicState extends Omit<PartyState, 'round' | 'lightning' | 'used'> {
   round: PublicRound | null;
-  /** The answer the host may rule counts (without the hidden round it came from). */
-  challenge: { by: string; text: string } | null;
   lightning: PublicLightning | null;
   /** Host clock when sent, for countdowns. */
   now: number;
 }
 
 export function publicView(s: PartyState, now: number): PublicState {
-  const { used: _used, round, lightning, challenge, ...rest } = s;
+  const { used: _used, round, lightning, ...rest } = s;
   void _used;
   let pubRound: PublicRound | null = null;
   if (round) {
@@ -966,5 +949,5 @@ export function publicView(s: PartyState, now: number): PublicState {
     ) as PublicLightning['entries'];
     pubLightning = { ...lightning, questions: lightning.questions.map((q) => q.q), entries };
   }
-  return { ...rest, round: pubRound, lightning: pubLightning, challenge: challenge ? { by: challenge.by, text: challenge.text } : null, now };
+  return { ...rest, round: pubRound, lightning: pubLightning, now };
 }

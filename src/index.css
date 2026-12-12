@@ -280,3 +280,8 @@ html.native-app img { -webkit-user-drag: none; }
     transition: none;
   }
 }
+
+/* Survey Showdown: "Checking the survey…" while the AI judge decides */
+.checking-dots::after { content: '…'; display: inline-block; width: 1.2em; text-align: left; animation: checking-dots 1.2s steps(4, end) infinite; overflow: hidden; vertical-align: bottom; }
+@keyframes checking-dots { 0% { width: 0 } 100% { width: 1.2em } }
+@media (prefers-reduced-motion: reduce) { .checking-dots::after { animation: none; } }

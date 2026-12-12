@@ -5,3 +5,8 @@ project_id = "krhtlurqdfkzbxwrdowt"
 # The function authenticates every caller itself (auth.getUser on the bearer token).
 # The gateway check is off because it rejects tokens signed with Supabase's newer JWT signing keys.
 verify_jwt = false
+
+[functions.party-judge]
+# Survey Showdown's AI judge. Guests host games too, so callers aren't signed in; the function limits itself
+# (only judges, caches every verdict, and caps calls per connection).
+verify_jwt = false

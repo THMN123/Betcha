@@ -14,6 +14,7 @@ import {
 } from './engine.ts';
 import { loadBank } from './bank.ts';
 import { learnAnswer } from './learn.ts';
+import { askJudge, judgeAvailable } from './judge.ts';
 import { PartyLink, type LinkStatus } from './net.ts';
 
 export interface Me {
@@ -132,22 +133,82 @@ export function usePartyRoom({ code, me, isHost, settings, screen }: RoomOptions
       let a = action;
       if ('by' in a) a = { ...a, by: from } as Action;
       if (a.t === 'hello' || a.t === 'leave') a = { ...a, id: from } as Action;
-      // Only the host's ruling ('accept') can make an answer count.
-      if (a.t === 'answer' && a.force !== undefined) a = { t: 'answer', by: a.by, text: a.text };
+      // Only the AI judge (asked from this phone) can force a match.
+      if (a.t === 'answer') {
+        const answer: Action = { t: 'answer', by: a.by, text: a.text };
+        // One answer at a time, in the order they came: the next waits while the judge looks at this one.
+        const run = () => judgeAnswer(answer);
+        answerQueue.current = answerQueue.current.then(run, run);
+        return;
+      }
       const next = reduce(s, a, { now: Date.now(), bank });
-      if (next !== s && a.t === 'accept' && s.challenge) {
-        const ans = s.challenge.before.round.answers[a.idx];
-        if (ans) learnAnswer(s.challenge.before.round.question, ans.text, s.challenge.text);
-      }
-      if (next !== s && a.t === 'laccept' && s.lightning) {
-        const q = s.lightning.questions[a.slot];
-        const e = s.lightning.entries[a.player][a.slot];
-        if (q && e && q.answers[a.idx]) learnAnswer(q.q, q.answers[a.idx].text, e.text);
-      }
       commit(next);
+      if (a.t === 'lanswer' && next !== s) judgeLightning(next, a.by, a.slot);
     },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
     [commit]
   );
+
+  // ---------------------------------------------------------------- the AI judge (host side)
+  const answerQueue = useRef<Promise<void>>(Promise.resolve());
+  /** Lightning answers the judge is still looking at: the reveal waits for them. */
+  const pendingLightning = useRef(new Set<string>());
+
+  /**
+   * A main-round answer. The game's own judge goes first; only an answer it would strike is shown to the AI
+   * judge, while every screen says "Checking the survey…". Its verdict decides: a match, or the strike.
+   */
+  async function judgeAnswer(a: Extract<Action, { t: 'answer' }>) {
+    const s = stateRef.current;
+    const bank = bankRef.current;
+    const r = s?.round;
+    if (!s || !bank || !r) return;
+    const ctx = () => ({ now: Date.now(), bank });
+    const plain = reduce(s, a, ctx());
+    if (plain === s) return; // not their turn, or the round has moved on
+    const lastN = s.events[s.events.length - 1]?.n ?? 0;
+    const strike = plain.events.some((e) => e.n > lastN && e.kind === 'strike');
+    if (!strike || !judgeAvailable()) {
+      commit(plain);
+      return;
+    }
+    const text = a.text.trim().slice(0, 80);
+    commit(reduce(s, { t: 'judging', by: a.by, text }, ctx()));
+    const verdict = await askJudge(r.question, r.answers.map((x) => x.text), text);
+    const now = stateRef.current;
+    if (!now) return;
+    const sameBoard = now.round?.question === r.question;
+    const idx = verdict && sameBoard ? now.round!.answers.findIndex((x) => x.text === verdict) : -1;
+    let next = reduce(now, idx >= 0 ? { ...a, force: idx } : a, ctx());
+    if (next === now && now.judging) next = reduce(now, { t: 'judging' }, ctx());
+    commit(next);
+    if (idx >= 0 && next !== now) learnAnswer(r.question, verdict!, text);
+  }
+
+  /** A Lightning answer: recorded straight away (the clock is running); the AI judge looks at misses meanwhile. */
+  function judgeLightning(s: PartyState, by: string, slot: number) {
+    const l = s.lightning;
+    if (!l || !judgeAvailable()) return;
+    const player: 0 | 1 = l.players[1] === by && (l.stage === 'p2' || l.stage === 'r2') ? 1 : 0;
+    const e = l.entries[player][slot];
+    const q = l.questions[slot];
+    if (!e || !q || e.passed || !e.text || e.hit !== null) return;
+    const key = `${player}:${slot}`;
+    pendingLightning.current.add(key);
+    askJudge(q.q, q.answers.map((x) => x.text), e.text)
+      .then((verdict) => {
+        const now = stateRef.current;
+        const bank = bankRef.current;
+        const nq = now?.lightning?.questions[slot];
+        if (!verdict || !now || !bank || nq?.q !== q.q) return;
+        const idx = nq.answers.findIndex((x) => x.text === verdict);
+        if (idx < 0) return;
+        const next = reduce(now, { t: 'ljudge', player, slot, idx }, { now: Date.now(), bank });
+        commit(next);
+        if (next !== now) learnAnswer(q.q, verdict, e.text);
+      })
+      .finally(() => pendingLightning.current.delete(key));
+  }
 
   // ---------------------------------------------------------------- everyone
   const onMessage = useCallback(
@@ -295,10 +356,17 @@ export function usePartyRoom({ code, me, isHost, settings, screen }: RoomOptions
   useEffect(() => {
     if (!isHost || (lStage !== 'r1' && lStage !== 'r2')) return;
     if (lStage === 'r1' && lShown >= lCount) return; // waits for player 2
-    const t = setTimeout(() => {
+    let t: ReturnType<typeof setTimeout>;
+    const reveal = (waited: number) => {
+      // The AI judge may still be looking at an answer: give it a few seconds before showing them.
+      if (pendingLightning.current.size && waited < 6000) {
+        t = setTimeout(() => reveal(waited + 250), 250);
+        return;
+      }
       const s = stateRef.current;
       if (s) hostApply({ t: 'lreveal' }, s.hostId);
-    }, lShown === 0 ? 1200 : lShown >= lCount ? 2200 : 1600);
+    };
+    t = setTimeout(() => reveal(0), lShown === 0 ? 1200 : lShown >= lCount ? 2200 : 1600);
     return () => clearTimeout(t);
   }, [isHost, lStage, lShown, lCount, hostApply]);
 
@@ -348,10 +416,7 @@ export function usePartyRoom({ code, me, isHost, settings, screen }: RoomOptions
     return () => clearTimeout(timer);
   }, [isHost, link]);
 
-  /** Host only: the whole game, hidden answers included (for ruling that an answer counts). */
-  const secret = useCallback(() => (isHost ? stateRef.current : null), [isHost]);
-
-  return { view, status, act, isHost, clockOffset, syncOffset, endForEveryone, hostSilent, linkStatus: link, secret };
+  return { view, status, act, isHost, clockOffset, syncOffset, endForEveryone, hostSilent, linkStatus: link };
 }
 
 /** Clears the host's saved game (after leaving it for good). */

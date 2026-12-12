@@ -1,5 +1,5 @@
 import React from 'react';
-import { Hand, X as XIcon, ArrowRight, Trophy } from 'lucide-react';
+import { Hand, X as XIcon, ArrowRight, Trophy, Sparkles } from 'lucide-react';
 import { members, other, type Action, type PublicState, type TeamIdx } from '../../party/engine';
 import { AnswerBox, TEAM, nameOf } from './ui';
 
@@ -100,10 +100,21 @@ export const RoundBoard: React.FC<{ view: PublicState; flip: { idx: number; dela
           />
         ))}
       </ol>
-      {(view.phase === 'play' || view.phase === 'steal') && <Strikes count={r.strikes} big={big} />}
+      {view.judging ? <Checking view={view} big={big} /> : (view.phase === 'play' || view.phase === 'steal') && <Strikes count={r.strikes} big={big} />}
     </div>
   );
 };
+
+/** While the AI judge looks at an answer the game's own judge couldn't place (a sentence, a local word). */
+const Checking: React.FC<{ view: PublicState; big?: boolean }> = ({ view, big }) => (
+  <div className={`flex items-center justify-center gap-3 rounded-2xl border border-emerald-300/25 bg-emerald-300/[0.07] ${big ? 'py-5 text-2xl' : 'py-3 text-sm'}`}>
+    <Sparkles className={`${big ? 'w-7 h-7' : 'w-4 h-4'} text-emerald-300 animate-pulse`} />
+    <span className="text-zinc-200 min-w-0 truncate">
+      Checking the survey for <b className="text-white">"{view.judging!.text}"</b>
+      <span className="checking-dots" />
+    </span>
+  </div>
+);
 
 const Panel: React.FC<{ children: React.ReactNode; tone?: TeamIdx | null; className?: string }> = ({ children, tone, className = '' }) => (
   <div
@@ -120,6 +131,19 @@ export const RoundActions: React.FC<Props> = ({ view, meId, myTeam, isHost, isSc
   const teamName = (t: TeamIdx | null) => (t === null ? '' : view.teams[t].name);
 
   if (isScreen) return null;
+
+  // The AI judge is looking at an answer: nobody types until it has decided.
+  if (view.judging && ['faceoff', 'play', 'steal'].includes(view.phase)) {
+    const team = view.players.find((p) => p.id === view.judging!.by)?.team ?? null;
+    return (
+      <Panel tone={team}>
+        <p className="text-center text-sm text-zinc-300">
+          <b className="text-white">{nameOf(view, view.judging.by)}</b> said <b className="text-white">"{view.judging.text}"</b>
+        </p>
+        <p className="mt-1 text-center text-xs font-bold uppercase tracking-[0.18em] text-emerald-300 animate-pulse">Survey says…</p>
+      </Panel>
+    );
+  }
 
   if (view.phase === 'faceoff') {
     const [a, b] = r.face;

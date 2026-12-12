@@ -88,7 +88,7 @@ To change your name at any time, even in the middle of a game, do either of thes
 
 Everyone sees the new name straight away, and the phone keeps it for next time.
 
-**Judging answers.** Answers are typed and judged on the host's phone, with no internet and no AI service needed:
+**Judging answers.** Answers are typed and judged on the host's phone. Most are judged right there, instantly:
 
 - Spelling slips, plurals, little words ("my", "the"), number words, and British spellings ("colour") are all fine.
 - **Meanings**, from the free WordNet dictionary: synonyms and kinds of things. "Laptop" is a computer, "jeans" and
@@ -96,14 +96,15 @@ Everyone sees the new name straight away, and the phone keeps it for next time.
 - **How we say it here**: Lesotho and Southern African English and Sesotho, in `src/party/regional.ts`. For example
   "results" or "marks" for a report card, "robot" for a traffic light, "takkies" for sneakers, "koloi" for a car.
   Add a line there to teach it more.
-- **The host's call.** When a strike feels unfair ("phone" for Computer, which only your family would allow), the host
-  taps **It counts?** under the board. The hidden answers stay covered until the host taps **Show me the answers**,
-  and they only show on the host's phone. The host picks the answer it means, and the game replays the turn as if
-  it had hit: the answer is revealed, the strike is gone, a steal is won, a face-off is decided. In the Lightning round,
-  the host taps the gavel next to a zero. **Take back a strike** is still in the host menu.
-- **It learns.** Every call is remembered on the host's phone, so that answer counts for that question in every
-  game after. Hosts signed in with a Betcha account also share their calls (migration
-  `008_party_aliases.sql`): once two different hosts have allowed the same answer, it counts in everyone's games.
+- **The AI judge, for sentences.** When the game's own judge would give a strike, the host's phone asks the
+  `party-judge` Edge Function, which asks Google's Gemini (free plan) which survey answer it means. Every screen shows
+  "Checking the survey…" for a second or two, then the answer turns over, or the strike stands. "To wake up" counts
+  for "Get Out Of Bed", "the baby is crying" for "New Baby", "pour cold water on you" for "Splash With Water". In the
+  Lightning round the clock never waits: answers are checked in the background, before they're revealed. Nobody is
+  shown the hidden answers, not even the host. Only the question, the survey's answers and the typed answer are sent,
+  never names. Verdicts are kept (`party_ai_verdicts`), so the same answer is instant the next time, for every host.
+  Without internet, or if the free allowance runs out, the game judges on its own as before.
+- The host can still **Take back a strike** from the host menu when the whole room agrees.
 
 To rebuild the meanings after changing the questions: `sudo apt-get install wordnet-base`, `pip install wordfreq`,
 then `python3 scripts/party_words.py src/party/questions.json src/party/words.json`.
@@ -199,8 +200,12 @@ times over and the middle copy kept, so reverb tails wrap around and the loop po
    Then run `007_refund_requests.sql`. From 007 on, a match only ends when every player has finished (win, lose
    or draw). If it can't finish, a player asks for a refund with a reason, every player acknowledges it, and an admin
    approves or rejects it in Profile → Admin. Deploy the new app with it: the old app's "End match now" stops working.
-   Then run `008_party_aliases.sql`: Survey Showdown hosts share the answers they ruled count (see above). It's
-   optional. Without it each host's phone still learns on its own.
+   Then run `008_party_ai_judge.sql` and set up Survey Showdown's AI judge (optional: without it the game judges
+   answers on its own):
+   - Get a free Gemini API key at aistudio.google.com ("Get API key"). No card is needed.
+   - Supabase dashboard → Edge Functions → Secrets: add `GEMINI_API_KEY` with that key. To use other models, add
+     `GEMINI_MODEL` with a comma-separated list, tried in order (default `gemini-flash-lite-latest,gemini-2.5-flash-lite`).
+   - Deploy the function: `supabase functions deploy party-judge`.
 3. **Email sign-up.** Works out of the box. If "Confirm email" is on (Authentication → Sign In / Providers → Email),
    players must click the link in their inbox first; turn it off for instant sign-up while testing.
 4. **Optional: Google sign-in.** Authentication → Sign In / Providers → Google: enable it and add your Google OAuth client.
