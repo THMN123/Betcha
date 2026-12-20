@@ -255,12 +255,15 @@ html.native-app img { -webkit-user-drag: none; }
 .shake { animation: sv-shake 380ms ease-in-out; }
 @keyframes sv-team-pop { 0% { opacity: 0; transform: scale(0.85) } 60% { opacity: 1; transform: scale(1.03) } 100% { transform: scale(1) } }
 .team-pop { animation: sv-team-pop 520ms cubic-bezier(0.2, 0.9, 0.3, 1.2) both; }
+/* Midnight Mafia: the morning's twist card turns over. */
+@keyframes mf-twist-flip { 0% { opacity: 0; transform: perspective(800px) rotateY(-90deg) scale(0.9) } 60% { opacity: 1; transform: perspective(800px) rotateY(8deg) } 100% { transform: perspective(800px) rotateY(0) } }
+.twist-flip { animation: mf-twist-flip 700ms 400ms cubic-bezier(0.2, 0.8, 0.3, 1) both; }
 @keyframes sv-glow { 0%, 100% { box-shadow: 0 0 0 0 rgba(244, 63, 94, 0) } 50% { box-shadow: 0 0 36px -4px rgba(244, 63, 94, 0.55) } }
 .steal-glow { animation: sv-glow 1.6s ease-in-out infinite; }
 .buzz-button { box-shadow: 0 10px 0 0 #881337, 0 18px 40px -10px rgba(244, 63, 94, 0.7); transition: transform 80ms, box-shadow 80ms; touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
 .buzz-button:active { transform: translateY(8px); box-shadow: 0 2px 0 0 #881337, 0 8px 20px -10px rgba(244, 63, 94, 0.7); }
 @media (prefers-reduced-motion: reduce) {
-  .slot-flip, .strike-in, .strike-pop, .flash-pop, .score-bump, .shake, .team-pop, .steal-glow { animation: none; }
+  .slot-flip, .strike-in, .strike-pop, .flash-pop, .score-bump, .shake, .team-pop, .steal-glow, .twist-flip { animation: none; }
 }
 
 /* Website pages: blocks fade up the first time they scroll into view. */

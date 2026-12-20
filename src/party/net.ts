@@ -17,7 +17,9 @@ export class PartyLink {
   constructor(
     private code: string,
     private onMessage: (event: string, payload: any) => void,
-    private onStatus: (status: LinkStatus) => void
+    private onStatus: (status: LinkStatus) => void,
+    /** Channel name prefix: each game has its own rooms ('party' for Survey Showdown, 'mafia'). */
+    private prefix = 'party'
   ) {
     this.connect();
   }
@@ -33,7 +35,7 @@ export class PartyLink {
       this.setStatus('offline');
       return;
     }
-    const ch = supabase.channel(`party:${this.code}`, { config: { broadcast: { self: false, ack: false } } });
+    const ch = supabase.channel(`${this.prefix}:${this.code}`, { config: { broadcast: { self: false, ack: false } } });
     // ping/pong: round-trip clock sync, so every phone can play the music in step.
     for (const event of ['state', 'act', 'sync', 'closed', 'ping', 'pong']) {
       ch.on('broadcast', { event }, ({ payload }) => this.onMessage(event, payload));

@@ -1,7 +1,7 @@
-import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import type { PublicLightningEntry } from '../../party/engine';
 import confetti from 'canvas-confetti';
-import { X, MoreHorizontal, Wifi, WifiOff, Loader2, RotateCcw, Shuffle, SkipForward, Undo2, Flag, Trophy, Zap, LogOut, Users, Repeat, Maximize, Minimize, PencilLine } from 'lucide-react';
+import { X, MoreHorizontal, Wifi, WifiOff, Loader2, RotateCcw, Shuffle, SkipForward, Undo2, Flag, Trophy, Zap, LogOut, Users, Repeat, PencilLine } from 'lucide-react';
 import { useParty } from '../../party/PartyContext';
 import { usePartyRoom, type Me } from '../../party/usePartyRoom';
 import { LIGHTNING_SECONDS, isOnline, type Action, type Feedback, type PublicState, type TeamIdx } from '../../party/engine';
@@ -11,7 +11,7 @@ import { useBackHandler } from '../../native/backButton';
 import { haptics, keepScreenAwake } from '../../native/bridge';
 import Sheet from '../ui/Sheet';
 import Lobby, { InviteCard, LobbyActions } from './Lobby';
-import { NameField } from './PartyHub';
+import { FullScreenButton, RenameSheet, useFitScale } from './shared';
 import { RoundActions, RoundBoard, Strikes } from './Board';
 import LightningRound, { LightningBoard } from './LightningRound';
 import { GAME_NAME, Scoreboard, TEAM, nameOf, useNow } from './ui';
@@ -278,50 +278,6 @@ const HostMenu: React.FC<{ open: boolean; onClose: () => void; view: PublicState
   );
 };
 
-/** Change your name, any time (the lobby, mid-game, game over). Saved on this phone for next time. */
-const RenameSheet: React.FC<{ open: boolean; onClose: () => void }> = ({ open, onClose }) => {
-  const { me, setPlayerName, profileName, signedIn } = useParty();
-  const [draft, setDraft] = useState('');
-  useEffect(() => {
-    if (open) setDraft(me?.name ?? '');
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open]);
-  const ok = draft.trim().length > 0 || signedIn;
-  const save = () => {
-    if (!ok) return;
-    setPlayerName(draft);
-    onClose();
-  };
-  return (
-    <Sheet
-      open={open}
-      onClose={onClose}
-      title="Change your name"
-      size="sm"
-      footer={
-        <button type="button" disabled={!ok} onClick={save} className="w-full py-3.5 rounded-2xl bg-emerald-400 text-zinc-950 font-black text-base disabled:opacity-40">
-          Save
-        </button>
-      }
-    >
-      <form
-        onSubmit={(e) => {
-          e.preventDefault();
-          save();
-        }}
-      >
-        <NameField
-          value={draft}
-          onChange={setDraft}
-          placeholder={profileName || 'e.g. Aunt Lindi'}
-          hint="Everyone in the game sees the new name straight away, and this phone keeps it for your next games."
-          autoFocus
-        />
-      </form>
-    </Sheet>
-  );
-};
-
 /** Players' menu: change your name, invite people, leave. */
 const PlayerMenu: React.FC<{ open: boolean; onClose: () => void; code: string; onRename: () => void; onLeave: () => void }> = ({
   open,
@@ -582,56 +538,6 @@ const RoomInner: React.FC<{ me: Me; code: string; isHost: boolean; screen?: bool
       )}
       {!isScreen && <RenameSheet open={renaming} onClose={() => setRenaming(false)} />}
     </div>
-  );
-};
-
-/** TV screen: how much to scale the board so it fills the screen (down a little if it's too tall). */
-function useFitScale(on: boolean) {
-  const [main, setMain] = useState<HTMLElement | null>(null);
-  const [inner, setInner] = useState<HTMLElement | null>(null);
-  const [fit, setFit] = useState({ scale: 1, h: 0 });
-  useLayoutEffect(() => {
-    if (!on || !main || !inner) return;
-    const measure = () => {
-      // Layout sizes, which the transform doesn't change.
-      const w = inner.offsetWidth;
-      const h = inner.offsetHeight;
-      if (!w || !h) return;
-      const s = Math.max(0.7, Math.min(2.4, main.clientWidth / w, (main.clientHeight - 8) / h));
-      const scale = Math.round(s * 50) / 50;
-      setFit((f) => (f.scale === scale && f.h === h ? f : { scale, h }));
-    };
-    measure();
-    const ro = new ResizeObserver(measure);
-    ro.observe(main);
-    ro.observe(inner);
-    return () => ro.disconnect();
-  }, [on, main, inner]);
-  return { setMain, setInner, ...fit };
-}
-
-/** TV screen: hide the browser's bars so the board fills the TV. */
-const FullScreenButton: React.FC = () => {
-  const [full, setFull] = useState(() => Boolean(document.fullscreenElement));
-  useEffect(() => {
-    const onChange = () => setFull(Boolean(document.fullscreenElement));
-    document.addEventListener('fullscreenchange', onChange);
-    return () => document.removeEventListener('fullscreenchange', onChange);
-  }, []);
-  if (!document.fullscreenEnabled) return null;
-  const toggle = () => {
-    if (document.fullscreenElement) document.exitFullscreen().catch(() => undefined);
-    else document.documentElement.requestFullscreen().catch(() => undefined);
-  };
-  return (
-    <button
-      type="button"
-      onClick={toggle}
-      className="h-9 px-3 rounded-full bg-white/10 hover:bg-white/15 text-xs font-bold text-white inline-flex items-center gap-1.5"
-    >
-      {full ? <Minimize className="w-4 h-4" /> : <Maximize className="w-4 h-4" />}
-      {full ? 'Exit full screen' : 'Full screen'}
-    </button>
   );
 };
 

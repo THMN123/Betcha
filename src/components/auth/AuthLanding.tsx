@@ -15,6 +15,7 @@ import {
   Zap,
   AlertCircle,
   PartyPopper,
+  Moon,
 } from 'lucide-react';
 import MorphingHeading from '../common/MorphingHeading';
 import { useAuth } from '../../hooks/useAuth';
@@ -23,6 +24,7 @@ import { isNativeApp } from '../../native/platform';
 import { useBackHandler } from '../../native/backButton';
 import { useParty } from '../../party/PartyContext';
 import { GAME_NAME as PARTY_GAME_NAME } from '../../party/name';
+import { MAFIA_NAME } from '../../mafia/name';
 import { useApp } from '../../context/AppContext';
 
 type AuthMode = 'signin' | 'signup';
@@ -307,6 +309,14 @@ export const AuthLanding: React.FC<AuthLandingProps> = ({ mode, onBack, onModeCh
               >
                 <PartyPopper className="w-4 h-4" />
                 Family game night: play {PARTY_GAME_NAME}, no account needed
+              </button>
+              <button
+                type="button"
+                onClick={() => openHub('menu', undefined, 'mafia')}
+                className="inline-flex items-center gap-2.5 px-5 py-3 rounded-2xl bg-zinc-900/80 border border-rose-400/30 text-sm font-bold text-rose-200 hover:bg-zinc-800/80"
+              >
+                <Moon className="w-4 h-4" />
+                New: play {MAFIA_NAME}, secret roles, no account needed
               </button>
 
               <div className="flex flex-wrap items-center justify-center gap-2 pt-4 font-mono text-[11px] text-zinc-400">

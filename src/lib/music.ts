@@ -8,7 +8,7 @@
 // room full of phones playing in step.
 import { useSyncExternalStore } from 'react';
 
-export type TrackId = 'snake' | '2048' | 'neondodge' | 'showdown' | 'lightning';
+export type TrackId = 'snake' | '2048' | 'neondodge' | 'showdown' | 'lightning' | 'mafia' | 'mafianight';
 
 /** full: menus and title screens. play: under an arcade run. quiet: under the Survey Showdown board. */
 export type MusicLevel = 'full' | 'play' | 'quiet';
@@ -29,15 +29,26 @@ const TRACKS: Record<TrackId, Track> = {
   neondodge: { url: '/music/neondodge.mp3', beats: 64, bpm: 140 },
   showdown: { url: '/music/showdown-theme.mp3', beats: 64, bpm: 135, intro: { url: '/music/showdown-intro.mp3', seconds: (16 * 60) / 135 } },
   lightning: { url: '/music/showdown-lightning.mp3', beats: 32, bpm: 72 },
+  mafia: { url: '/music/mafia-theme.mp3', beats: 64, bpm: 116 },
+  mafianight: { url: '/music/mafia-night.mp3', beats: 32, bpm: 60 },
 };
 
 const GAIN: Record<MusicLevel, number> = { full: 0.5, play: 0.3, quiet: 0.11 };
 
-/** Survey Showdown sound effects (original stings, buzzers, bells and applause) in public/sfx/. */
+/** Party game sound effects (original stings, buzzers, bells and applause) in public/sfx/. */
 export type EffectId =
   | 'reveal' | 'top' | 'strike' | 'buzz' | 'dup' | 'control' | 'steal' | 'bank' | 'teams' | 'win'
-  | 'lyes' | 'lzero' | 'timeup' | 'tick' | 'tock';
+  | 'lyes' | 'lzero' | 'timeup' | 'tick' | 'tock'
+  | MafiaEffect;
 export const EFFECTS: EffectId[] = ['reveal', 'top', 'strike', 'buzz', 'dup', 'control', 'steal', 'bank', 'teams', 'win', 'lyes', 'lzero', 'timeup', 'tick', 'tock'];
+/** Midnight Mafia's sounds (and the clock it shares with Survey Showdown). */
+export type MafiaEffect =
+  | 'mafia-roles' | 'mafia-night' | 'mafia-dawn' | 'mafia-kill' | 'mafia-saved' | 'mafia-quiet' | 'mafia-twist' | 'mafia-vote'
+  | 'mafia-out' | 'mafia-spared' | 'mafia-nobody' | 'mafia-revenge' | 'mafia-jester' | 'mafia-townwin' | 'mafia-mafiawin';
+export const MAFIA_EFFECTS: EffectId[] = [
+  'mafia-roles', 'mafia-night', 'mafia-dawn', 'mafia-kill', 'mafia-saved', 'mafia-quiet', 'mafia-twist', 'mafia-vote',
+  'mafia-out', 'mafia-spared', 'mafia-nobody', 'mafia-revenge', 'mafia-jester', 'mafia-townwin', 'mafia-mafiawin', 'tick', 'tock',
+];
 const effectUrl = (id: EffectId) => `/sfx/${id}.mp3`;
 const FX_GAIN = 0.85;
 /** An effect that would start more than this late (ms) is dropped rather than played out of place. */
@@ -208,11 +219,11 @@ class MusicPlayer {
   }
 
   // ------------------------------------------------------------- sound effects
-  /** Whether this device plays the show's sound effects (Survey Showdown: the TV, or every phone without one). */
-  setEffectsOn(on: boolean) {
+  /** Whether this device plays the show's sound effects (the TV, or every phone without one), and which set to load. */
+  setEffectsOn(on: boolean, set: EffectId[] = EFFECTS) {
     this.fxOn = on;
     if (on) {
-      EFFECTS.forEach((id) => void this.load(effectUrl(id)));
+      set.forEach((id) => void this.load(effectUrl(id)));
       this.resume();
     }
   }
