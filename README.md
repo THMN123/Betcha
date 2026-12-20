@@ -119,6 +119,52 @@ reloads, it resumes the same game, and players who drop out rejoin where they we
 screens in `src/components/party/`. The 3,852 questions in `src/party/questions.json` are built from the question
 spreadsheet with `python3 scripts/party_questions.py questions.xlsx src/party/questions.json`.
 
+## Midnight Mafia (secret roles)
+
+The second party game: a hidden-role game for a room of 4 or more, no credits and no account needed. Home →
+**Midnight Mafia** (also on the website's landing page and the sign-in screen). Invite links look like `/?mafia=CODE`.
+The phones are the narrator, so everyone plays.
+
+1. **Host a game** and pick the settings: how many Mafia (Auto is 1 per 3–4 players), Doctor, Detective, Jester,
+   twist cards, 2/3/5 minutes of talk a day, and whether a player's role is shown when they're out. Others join with the
+   code, QR or link. A TV can join as the narrator screen, as in Survey Showdown.
+2. **Roles**: each phone deals its player a role. Hold the card to peek, let go to hide it. The Mafia see their partners.
+3. **Night**: *everyone* taps a name, so nobody can tell roles apart by who's tapping. The Mafia pick a target (they
+   see each other's picks and can change theirs until morning), the Doctor protects someone (not the same person two
+   nights running), the Detective investigates and learns the answer straight away, and everyone else picks who they
+   suspect. The night ends a few seconds after the last tap (longer if the Mafia disagree), or after 90 seconds.
+4. **Morning**: who was taken (or saved by the Doctor), the town's top suspect from the hunches, and the day's
+   **twist card**.
+5. **Day**: talk against the clock, then **vote**. Most votes goes out; a tie, or more "skip" votes, saves everyone.
+   Votes can change until everyone has voted plus 5 seconds.
+6. The town wins when every Mafia member is out; the Mafia win when they match the rest. The Jester wins alone by
+   getting voted out. Players who are out see every role ("ghosts": no talking!).
+
+**The twist:** every morning a twist card changes the rules for the day:
+
+| Card | What it does |
+| --- | --- |
+| 🎩 The Mayor | A random player's vote counts twice |
+| 🙈 Secret ballot | Votes stay hidden until the vote closes |
+| ⏱️ Rush hour | Only 60 seconds to talk |
+| 🤫 Silent minute | No speaking for the first minute |
+| 🗝️ A whisper | One player is secretly told someone who is NOT Mafia |
+| 🔥 Revenge | Whoever is voted out takes one more player down with them |
+| 🌕 Full moon | Tonight the Doctor can't save anyone |
+| 🕊️ Second chance | Whoever is voted out survives, but their role is shown to all |
+| 🪑 Hot seat | A random player answers three yes-or-no questions from the town |
+
+**Keeping secrets.** The game runs on the host's phone like Survey Showdown, over Supabase Realtime broadcast, where
+every message reaches every phone. So each phone makes its own key pair (P-256, kept on the phone), and the host's
+phone seals each player's secrets (role, Mafia partners and picks, the Detective's findings, a whisper) with a key
+only that player shares with it (ECDH + AES-GCM). Players seal their night picks for the host the same way. A key can
+only be changed in the lobby, so nobody can swap in their own key mid-game. The host's phone does hold every role:
+the screen never shows them, but the host plays on their honour. Very old browsers without Web Crypto get their
+secrets unsealed.
+
+Code: rules in `src/mafia/engine.ts` (tests: `npx tsx src/mafia/engine.test.ts`), networking in
+`src/mafia/useMafiaRoom.ts`, sealing in `src/mafia/seal.ts`, screens in `src/components/mafia/`.
+
 ## Game music
 
 Every game has its own original theme, looping seamlessly while you play (all melodies and arrangements were written
@@ -131,6 +177,15 @@ for Betcha):
 | Neon Reflex Dodge | `public/music/neondodge.mp3` | electro-house, 140 BPM |
 | Survey Showdown | `showdown-intro.mp3` + `showdown-theme.mp3` | brassy game-show disco, 135 BPM, concert C: trumpet lead, two trombones, horn, electric bass, tambourine, drums |
 | Survey Showdown, Lightning round | `showdown-lightning.mp3` | slow, dark suspense loop (72 BPM, C minor, ticking clock and heartbeat) |
+| Midnight Mafia, day | `mafia-theme.mp3` | sly noir swing, 116 BPM, D minor: muted trumpet, walking upright bass, brushes, piano, vibes, tenor sax |
+| Midnight Mafia, night | `mafia-night.mp3` | hushed night loop, 60 BPM, D minor: tremolo strings, pizzicato, a music-box celesta, crickets and wind |
+
+Midnight Mafia plays its day theme loud in the lobby, at dawn and at the verdict, quietly while people talk and vote, and
+switches to the night loop at night. Its sound effects (`public/sfx/mafia-*.mp3`, all original): a harp and strings when
+roles are dealt, a gong and an owl at nightfall, birds and a horn at dawn, "dun… dun… DUNNN" for someone taken, a harp
+and choir when the Doctor saves them, a twist-card sparkle, three gavel raps for the vote, an organ and gong for someone
+voted out, a shrug when nobody is, a burst of flame for Revenge, a circus slide whistle when the Jester wins, a fanfare
+and cheering when the town wins, and thunder when the Mafia do. They sync across phones the same way as Survey Showdown's.
 
 - Arcade games play their theme loud on the title and results screens and lower during a run.
 - Survey Showdown opens with a short fanfare, then:
@@ -183,6 +238,8 @@ python3 scripts/music/showdown.py    # Survey Showdown theme, intro, Lightning l
 python3 scripts/music/arcade.py      # Snake, 2048, Neon Dodge
 cp scripts/music/out/*.mp3 public/music/
 python3 scripts/music/sfx.py         # Survey Showdown sound effects
+python3 scripts/music/mafia.py       # Midnight Mafia theme, night loop and sound effects
+cp scripts/music/out/mafia-theme.mp3 scripts/music/out/mafia-night.mp3 public/music/
 cp scripts/music/out/sfx/*.mp3 public/sfx/
 ```
 

@@ -23,6 +23,7 @@ import { GAMES_LIST } from '../../data/initialData';
 import { linkTo, pathOf } from '../../lib/route';
 import { useParty } from '../../party/PartyContext';
 import { GAME_NAME } from '../../party/name';
+import MafiaCard from '../mafia/MafiaCard';
 import { SiteBackdrop, SiteFooter, SiteNav, type NavLink } from './SiteChrome';
 
 const SECTIONS: NavLink[] = [
@@ -429,6 +430,13 @@ const LandingPage: React.FC = () => {
               </Reveal>
             </div>
           </div>
+        </section>
+
+        {/* Midnight Mafia: the other party game */}
+        <section id="mafia" className="scroll-mt-20 max-w-6xl mx-auto px-4 pb-4">
+          <Reveal>
+            <MafiaCard />
+          </Reveal>
         </section>
 
         {/* Get the app */}

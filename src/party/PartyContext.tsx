@@ -4,13 +4,20 @@ import { DEFAULT_SETTINGS, type Settings } from './engine.ts';
 import { cleanCode, newRoomCode } from './net.ts';
 import type { Me } from './usePartyRoom.ts';
 import { forgetHostGame } from './usePartyRoom.ts';
+import type { Settings as MafiaSettings } from '../mafia/engine.ts';
+import { forgetMafiaGame } from '../mafia/name.ts';
 import { PUBLIC_WEB_URL, isNativeApp } from '../native/platform';
 
+/** Which party game: Survey Showdown (the default, also for sessions saved before there were two) or Midnight Mafia. */
+export type PartyGame = 'showdown' | 'mafia';
+
 export interface PartySession {
+  game?: PartyGame;
   code: string;
   isHost: boolean;
   screen?: boolean;
   settings?: Settings;
+  mafiaSettings?: MafiaSettings;
   at: number;
 }
 
@@ -18,11 +25,12 @@ export type HubMode = 'menu' | 'host' | 'join';
 
 interface PartyApi {
   session: PartySession | null;
-  hub: { mode: HubMode; code?: string } | null;
-  openHub: (mode?: HubMode, code?: string) => void;
+  hub: { mode: HubMode; code?: string; game: PartyGame } | null;
+  openHub: (mode?: HubMode, code?: string, game?: PartyGame) => void;
   closeHub: () => void;
   hostGame: (settings: Settings) => void;
-  joinGame: (code: string, screen?: boolean) => void;
+  hostMafia: (settings: MafiaSettings) => void;
+  joinGame: (code: string, screen?: boolean, game?: PartyGame) => void;
   /** Leaves the room on this phone (the game goes on for the others). */
   leave: () => void;
   /** Who this phone plays as; null until a guest has typed a name. */
@@ -73,9 +81,9 @@ function guestId(): string {
 }
 
 /** Invite link for a game: opens the Android app when it's installed, otherwise the website. */
-export function partyInviteUrl(code: string): string {
+export function partyInviteUrl(code: string, game: PartyGame = 'showdown'): string {
   const base = isNativeApp ? PUBLIC_WEB_URL : window.location.origin;
-  return `${base}/?party=${code}`;
+  return `${base}/?${game === 'mafia' ? 'mafia' : 'party'}=${code}`;
 }
 
 export const PartyProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
@@ -108,35 +116,47 @@ export const PartyProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   }, []);
 
   const hostGame = useCallback((settings: Settings) => start({ code: newRoomCode(), isHost: true, settings, at: Date.now() }), [start]);
+  const hostMafia = useCallback(
+    (mafiaSettings: MafiaSettings) => start({ game: 'mafia', code: newRoomCode(), isHost: true, mafiaSettings, at: Date.now() }),
+    [start]
+  );
   const joinGame = useCallback(
-    (code: string, screen?: boolean) => start({ code: cleanCode(code), isHost: false, screen: screen || undefined, at: Date.now() }),
+    (code: string, screen?: boolean, game?: PartyGame) =>
+      start({ game: game === 'mafia' ? 'mafia' : undefined, code: cleanCode(code), isHost: false, screen: screen || undefined, at: Date.now() }),
     [start]
   );
   const leave = useCallback(() => {
-    if (session?.isHost) forgetHostGame();
+    if (session?.isHost) {
+      if (session.game === 'mafia') forgetMafiaGame();
+      else forgetHostGame();
+    }
     write(SESSION_KEY, null);
     setSession(null);
   }, [session]);
 
-  const openHub = useCallback((mode: HubMode = 'menu', code?: string) => setHub({ mode, code }), []);
+  const openHub = useCallback((mode: HubMode = 'menu', code?: string, game: PartyGame = 'showdown') => setHub({ mode, code, game }), []);
   const closeHub = useCallback(() => setHub(null), []);
 
-  // Invite links: https://<site>/?party=CODE (website), or handed over by the Android app.
+  // Invite links: https://<site>/?party=CODE or ?mafia=CODE (website), or handed over by the Android app
+  // (a Mafia invite arrives as "mafia:CODE").
   useEffect(() => {
-    const consume = (code: string | null) => {
-      const c = cleanCode(code ?? '');
+    const consume = (raw: string | null) => {
+      const game: PartyGame = raw?.startsWith('mafia:') ? 'mafia' : 'showdown';
+      const c = cleanCode((raw ?? '').replace(/^mafia:/, ''));
       if (c.length !== 5) return;
       write(PENDING_PARTY_KEY, null);
       if (session?.code === c) return; // already in it
-      setHub({ mode: 'join', code: c });
+      setHub({ mode: 'join', code: c, game });
     };
     const params = new URLSearchParams(window.location.search);
     const fromUrl = params.get('party');
-    if (fromUrl) {
+    const mafiaUrl = params.get('mafia');
+    if (fromUrl || mafiaUrl) {
       params.delete('party');
+      params.delete('mafia');
       const qs = params.toString();
       window.history.replaceState({}, '', `${window.location.pathname}${qs ? `?${qs}` : ''}${window.location.hash}`);
-      consume(fromUrl);
+      consume(mafiaUrl ? `mafia:${mafiaUrl}` : fromUrl);
     } else {
       consume(read<string | null>(PENDING_PARTY_KEY, null));
     }
@@ -147,8 +167,8 @@ export const PartyProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   }, []);
 
   const value = useMemo<PartyApi>(
-    () => ({ session, hub, openHub, closeHub, hostGame, joinGame, leave, me, playerName, setPlayerName, profileName, signedIn }),
-    [session, hub, openHub, closeHub, hostGame, joinGame, leave, me, playerName, setPlayerName, profileName, signedIn]
+    () => ({ session, hub, openHub, closeHub, hostGame, hostMafia, joinGame, leave, me, playerName, setPlayerName, profileName, signedIn }),
+    [session, hub, openHub, closeHub, hostGame, hostMafia, joinGame, leave, me, playerName, setPlayerName, profileName, signedIn]
   );
   return <PartyContext.Provider value={value}>{children}</PartyContext.Provider>;
 };

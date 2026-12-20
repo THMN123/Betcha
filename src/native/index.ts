@@ -84,7 +84,7 @@ function authLinkUsed(raw: string): boolean {
 
 const handled = new Set<string>();
 
-/** A link opened the app: an auth callback, a match invite (?room=CODE) or a party game invite (?party=CODE). */
+/** A link opened the app: an auth callback, a match invite (?room=CODE) or a party game invite (?party=CODE, ?mafia=CODE). */
 async function handleOpenUrl(raw: string) {
   if (!raw || handled.has(raw)) return;
   handled.add(raw);
@@ -95,8 +95,9 @@ async function handleOpenUrl(raw: string) {
     await completeAuth(query, hash);
     return;
   }
-  // Party game invite: https://<site>/?party=CODE
-  const party = query.get('party');
+  // Party game invite: https://<site>/?party=CODE (Survey Showdown) or ?mafia=CODE (Midnight Mafia)
+  const mafia = query.get('mafia');
+  const party = mafia ? `mafia:${mafia}` : query.get('party');
   if (party) {
     try {
       localStorage.setItem('betcha_pending_party', JSON.stringify(party));

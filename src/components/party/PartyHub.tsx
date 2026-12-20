@@ -6,7 +6,7 @@ import { DEFAULT_SETTINGS, type Settings } from '../../party/engine';
 import { cleanCode } from '../../party/net';
 import { GAME_NAME } from './ui';
 
-const Segmented = <T extends string | number>({
+export const Segmented = <T extends string | number>({
   value,
   options,
   onChange,
@@ -33,7 +33,7 @@ const Segmented = <T extends string | number>({
   </div>
 );
 
-const Toggle: React.FC<{ checked: boolean; onChange: (v: boolean) => void; title: string; hint: string; Icon: React.FC<{ className?: string }> }> = ({
+export const Toggle: React.FC<{ checked: boolean; onChange: (v: boolean) => void; title: string; hint: string; Icon: React.FC<{ className?: string }> }> = ({
   checked,
   onChange,
   title,

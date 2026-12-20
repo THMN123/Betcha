@@ -1,7 +1,8 @@
 import React, { useState } from 'react';
 import { Share2, Copy, Shuffle, Play, MonitorPlay, UserMinus, ArrowLeftRight, Users, PencilLine } from 'lucide-react';
 import { isOnline, members, type Action, type PublicState, type TeamIdx } from '../../party/engine';
-import { partyInviteUrl } from '../../party/PartyContext';
+import { partyInviteUrl, type PartyGame } from '../../party/PartyContext';
+import { MAFIA_NAME } from '../../mafia/name';
 import { copyText, nativeShare } from '../../native/bridge';
 import { isNativeApp } from '../../native/platform';
 import { useApp } from '../../context/AppContext';
@@ -20,15 +21,16 @@ interface Props {
   onRename?: () => void;
 }
 
-export const InviteCard: React.FC<{ code: string; big?: boolean }> = ({ code, big }) => {
+export const InviteCard: React.FC<{ code: string; big?: boolean; game?: PartyGame }> = ({ code, big, game = 'showdown' }) => {
   const { showToast } = useApp();
-  const url = partyInviteUrl(code);
+  const url = partyInviteUrl(code, game);
+  const title = game === 'mafia' ? MAFIA_NAME : GAME_NAME;
   const share = async () => {
-    const text = `Join our ${GAME_NAME} game! Code: ${code}`;
-    if (isNativeApp && (await nativeShare({ title: GAME_NAME, text, url }))) return;
+    const text = `Join our ${title} game! Code: ${code}`;
+    if (isNativeApp && (await nativeShare({ title, text, url }))) return;
     if (!isNativeApp && typeof navigator.share === 'function') {
       try {
-        await navigator.share({ title: GAME_NAME, text, url });
+        await navigator.share({ title, text, url });
         return;
       } catch {
         /* closed or unsupported: copy instead */
@@ -42,7 +44,7 @@ export const InviteCard: React.FC<{ code: string; big?: boolean }> = ({ code, bi
       <div className={big ? 'mt-4 sm:mt-0' : 'mt-4'}>
         <div className="text-xs font-bold uppercase tracking-[0.2em] text-zinc-400">Game code</div>
         <div className={`font-black text-white tracking-[0.25em] ${big ? 'text-6xl' : 'text-5xl'}`}>{code}</div>
-        <p className="mt-1 text-sm text-zinc-400">Scan, or open Betcha → Party game → Join</p>
+        <p className="mt-1 text-sm text-zinc-400">Scan, or open Betcha → {title} → Join</p>
         {!big && (
           <div className="mt-4 flex gap-2 justify-center">
             <button type="button" onClick={share} className="h-11 px-5 rounded-full bg-white text-zinc-950 font-extrabold text-sm flex items-center gap-2">
